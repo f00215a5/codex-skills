@@ -1,4 +1,6 @@
 interface:
   display_name: "對外 Plugin 維護"
   short_description: "檢查對外 Plugin 的跨模型、思考層級與環境相容性及發布流程"
+  icon_small: "./assets/plugin-care-small.svg"
+  icon_large: "./assets/plugin-care-large.svg"
   default_prompt: "用 $plugin-care 檢視外掛的可移植性及驗收證據。"

@@ -13,6 +13,10 @@ local_skill:
   collaboration: primary_skill_led
   prefer_installed_skills: true
   prefer_shared_references: true
+  commit_preferences:
+    separate_by_skill: false
+    verify_identity: false
+    descriptive_message: false
   discovery_roots: []
   repositories: {}
   verification:

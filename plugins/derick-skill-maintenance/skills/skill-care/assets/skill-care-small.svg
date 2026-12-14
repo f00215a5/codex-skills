@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">Local Skill Care</title>
+  <rect x="4" y="4" width="88" height="88" rx="22" fill="#075364"/>
+  <path fill="white" d="M29 17H56L73 34V72A7 7 0 0 1 66 79H29A7 7 0 0 1 22 72V24A7 7 0 0 1 29 17Z"/>
+  <path fill="#76F1D6" d="M56 17V29Q56 34 61 34H73Z"/>
+  <g transform="translate(3 8) scale(.90)">
+  <path fill="#075364" transform="translate(48 48) rotate(43) scale(1.04)" d="M-6-21Q-5-22-5-20V-12L0-8L5-12V-20Q5-22 6-21C16-15 14-3 6 1V17A6 6 0 0 1-6 17V1C-14-3-16-15-6-21Z"/>
+  </g>
+</svg>
