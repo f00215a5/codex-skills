@@ -13,6 +13,8 @@ except ImportError:
 
 CHOICE = ("on_demand", "recommended", "explicit_request")
 FLAGS = dict.fromkeys
+LOCAL_COMMIT_PREFS = FLAGS(("separate_by_skill", "verify_identity",
+                            "descriptive_message"), bool)
 SCHEMA = {
     "schema_version": 1,
     "profile": {"name": str, "language": str},
@@ -23,6 +25,7 @@ SCHEMA = {
         "ownership": ("personal", "specified"),
         "collaboration": ("primary_skill_led",),
         "prefer_installed_skills": bool, "prefer_shared_references": bool,
+        "commit_preferences": LOCAL_COMMIT_PREFS,
         "discovery_roots": list, "repositories": "paths",
         "verification": {"strategy": ("impact_based",), "cross_model": CHOICE}
     },
@@ -112,6 +115,9 @@ def missing(data, spec=SCHEMA, prefix=""):
     for key, rule in spec.items():
         name = prefix + key
         if key not in data:
+            # Earlier complete v1 profiles predate this optional group.
+            if name == "local_skill.commit_preferences":
+                continue
             yield name
         elif isinstance(rule, dict):
             yield from missing(data[key], rule, name + ".")

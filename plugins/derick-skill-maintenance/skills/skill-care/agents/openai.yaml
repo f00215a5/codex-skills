@@ -1,4 +1,6 @@
 interface:
   display_name: "本地 Skill 維護"
   short_description: "檢查個人 Skill 的主體協作、修正流程、驗收與安裝來源"
+  icon_small: "./assets/skill-care-small.svg"
+  icon_large: "./assets/skill-care-large.svg"
   default_prompt: "用 $skill-care 檢視我的本地 Skill，先確認主體與協作方。"
