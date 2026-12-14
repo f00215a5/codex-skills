@@ -1,0 +1,48 @@
+schema_version: 1
+profile:
+  name: ""
+  language: ""
+workflow:
+  proposal_before_major_changes: true
+  prefer_question_box: true
+  reuse_confirmed_decisions: true
+  concise_instructions: true
+  prefer_targeted_rework: true
+local_skill:
+  ownership: personal
+  collaboration: primary_skill_led
+  prefer_installed_skills: true
+  prefer_shared_references: true
+  discovery_roots: []
+  repositories: {}
+  verification:
+    strategy: impact_based
+    cross_model: explicit_request
+plugin:
+  repository: ""
+  marketplace: ""
+  github_owner: ""
+  default_branch: ""
+  development:
+    isolated_candidate: true
+    independent_release_branch: true
+  verification:
+    cross_model: recommended
+    reasoning_levels: recommended
+    clean_context: true
+    environment_compatibility: true
+    preserve_first_result: true
+    human_acceptance: supported
+    models: []
+    exclude_models: []
+    levels: []
+git:
+  baseline_commit: explicit_request
+  commit: explicit_request
+  push: explicit_request
+  pull_request: explicit_request
+  merge: explicit_request
+installation:
+  verify_file_integrity: true
+  verify_active_version: true
+  preserve_existing_changes: true
