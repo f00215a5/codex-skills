@@ -26,6 +26,7 @@ codex plugin add ui-ops-manual@codex-skills
 codex plugin add ui-ops-manual-lite@codex-skills
 codex plugin add ui-diagrams@codex-skills
 codex plugin add mantis-excel-update@codex-skills
+codex plugin add derick-skill-maintenance@codex-skills
 ```
 
 確認安裝版本：
@@ -45,6 +46,7 @@ codex plugin list
 | 製作 UI 操作說明書，但只需 Python 結構／語意 QA | `ui-ops-manual-lite` | `$ui-guide-lite` | 僅使用 Python venv、`python-docx` 與 Pillow，不需要 Word 或 LibreOffice。 |
 | UI 說明書需要流程圖、關係圖、架構圖、狀態圖或泳道圖 | `ui-diagrams` | `$ui-diagrams` | 僅檢查 draw.io 就緒狀態並交接給 `drawio-skill`；不自行產圖。 |
 | 以最新 Mantis CSV 更新既有問題單 Excel | `mantis-excel-update` | `$mantis-excel-update` | 保留既有工作簿歷史、格式、公式與備註規則。 |
+| 維護個人 Skill 或準備將外掛提供給他人使用 | `derick-skill-maintenance` | `$skill-care`、`$plugin-care` | 兩者共用個人偏好，分別處理本地協作與外掛驗收。 |
 
 ## Word Render
 
@@ -181,6 +183,25 @@ CSV：<CSV 檔案路徑>
 - 偵測到「待過版」問題單時，會另行詢問是否更新過版調整工作表。只有取得使用者指定 GitHub Release／PR 的唯讀證據時才填入版號；不明確時保留待確認，不猜測。
 - 輸出已儲存且 workbook writer 完全關閉後，會從磁碟唯讀重開 artifact，獨立驗證資料正確性、可見性、公式快取與真實渲染。四層均通過才稱完整成功；沒有可用 renderer 時會明確回報 `PARTIAL`。
 - 完成時會回報新增、更新、缺單轉不明與不明總數；若更新過版調整，也會回報已填版號與待確認數。
+
+## Derick's Skill Maintenance
+
+安裝一次即可使用兩個 Skill。開啟新任務後，依維護對象選擇入口。
+
+- **自己的工作流程**用 `$skill-care`。例如「用 $skill-care 檢查我的筆記 Skill 和共用規則有沒有衝突，先給修改範例。」
+- **準備分享的外掛**用 `$plugin-care`。例如「用 $plugin-care 檢查這個本機外掛能否打包成 ZIP 給同事，列出驗收計畫，先不改檔。」
+
+### 第一次使用
+
+直接說「$skill-care 初始化」或「$plugin-care 初始化」。選好溝通習慣、協作方式、開發目錄及驗收偏好後，先核對摘要和儲存位置，再選擇儲存、調整或取消。未初始化也能使用預設值。
+
+兩個入口共用 `$CODEX_HOME/derick-skill-maintenance/profile.yaml`。未設定 `CODEX_HOME` 時使用 `~/.codex/derick-skill-maintenance/profile.yaml`。個人設定保留在本機，請勿加入外掛或發行包。一般 YAML 的內附驗證工具使用 Python 3 和 PyYAML，只有 Python 3 時也可讀取 JSON 格式的 YAML。
+
+### 修改與交付
+
+- 先指定要維護的來源及停止點，例如「只分析」、「先提案」或「依方案實作」。需要提交、重裝、推送或建立 PR 時，請在任務中明確指定。
+- 可從本機開發目錄直接驗收或封裝 ZIP，無須 Git 或遠端帳號。選用 Git 分支發布時才需要獨立發布分支。
+- 交接時確認哪些項目已實測，哪些仍是建議。長任務若漏列比較條件，可要求「依我的 Profile 只複查驗收交接，列出要比較及固定的條件，不重做候選版」。
 
 ## 使用上的共同原則
 
