@@ -27,6 +27,7 @@ codex plugin add ui-ops-manual-lite@codex-skills
 codex plugin add ui-diagrams@codex-skills
 codex plugin add mantis-excel-update@codex-skills
 codex plugin add derick-skill-maintenance@codex-skills
+codex plugin add slides-generate@codex-skills
 ```
 
 確認安裝版本：
@@ -47,6 +48,7 @@ codex plugin list
 | UI 說明書需要流程圖、關係圖、架構圖、狀態圖或泳道圖 | `ui-diagrams` | `$ui-diagrams` | 僅檢查 draw.io 就緒狀態並交接給 `drawio-skill`；不自行產圖。 |
 | 以最新 Mantis CSV 更新既有問題單 Excel | `mantis-excel-update` | `$mantis-excel-update` | 保留既有工作簿歷史、格式、公式與備註規則。 |
 | 維護個人 Skill 或準備將外掛提供給他人使用 | `derick-skill-maintenance` | `$skill-care`、`$plugin-care` | 兩者共用個人偏好，分別處理本地協作與外掛驗收。 |
+| 製作操作教學、產品展示或功能會議簡報 | `slides-generate` | `$slides-generate` | 從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。 |
 
 ## Word Render
 
@@ -202,6 +204,19 @@ CSV：<CSV 檔案路徑>
 - 先指定要維護的來源及停止點，例如「只分析」、「先提案」或「依方案實作」。需要提交、重裝、推送或建立 PR 時，請在任務中明確指定。
 - 可從本機開發目錄直接驗收或封裝 ZIP，無須 Git 或遠端帳號。選用 Git 分支發布時才需要獨立發布分支。
 - 交接時確認哪些項目已實測，哪些仍是建議。長任務若漏列比較條件，可要求「依我的 Profile 只複查驗收交接，列出要比較及固定的條件，不重做候選版」。
+
+## 互動簡報與講稿
+
+提供專案路徑或系統畫面，說明聽眾和希望解決的問題。若要比較功能改版前後的差異，可以一併指定程式版本或附上範例資料。
+
+```text
+用 $slides-generate 為客服同仁製作訂單取消的教學簡報。
+先畫出完整流程，再用同一張訂單比較出貨前後的處理方式。附上逐頁講稿和示範時機。
+```
+
+預設交付可離線播放的 `index.html` 和逐頁講稿 `speaker.md`。投影時可點選步驟或分支，閱讀時可放大文字。需要其他格式時可指定 Markdown，或搭配可用的簡報工具製作 PowerPoint。
+
+內建 HTML 和 Markdown 製作工具使用 Python 3.9 以上版本，只需標準函式庫。可參考[範例與主題設定](plugins/slides-generate/skills/slides-generate/references/output.md)。
 
 ## 使用上的共同原則
 
