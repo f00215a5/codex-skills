@@ -1,0 +1,7 @@
+interface:
+  display_name: "互動簡報與講稿"
+  short_description: "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。"
+  default_prompt: "用 $slides-generate 核對程式與畫面，給一般使用者一份互動式 HTML 簡報和逐頁講稿。"
+  icon_small: "./assets/slides-generate.svg"
+  icon_large: "./assets/slides-generate.svg"
+  brand_color: "#2144AD"

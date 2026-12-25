@@ -1,0 +1,28 @@
+{
+  "name": "slides-generate",
+  "version": "0.1.0",
+  "description": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。",
+  "author": {
+    "name": "Derick"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "互動簡報與講稿",
+    "shortDescription": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。",
+    "longDescription": "以實際程式行為為依據，將操作步驟、判斷條件與處理結果整理成一般使用者看得懂的簡報。預設提供可離線播放、切換案例與主題的 HTML，另可選 Markdown 或透過簡報工具製作 PowerPoint。",
+    "developerName": "Derick",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "用 $slides-generate 核對程式與畫面，給一般使用者一份互動式 HTML 簡報和逐頁講稿。",
+      "用 $slides-generate 說明這個功能各狀態的操作限制，整理成功能會議簡報。",
+      "用 $slides-generate 將這次產品展示整理成可編輯的 PowerPoint，附演講稿。"
+    ],
+    "composerIcon": "./skills/slides-generate/assets/slides-generate.svg",
+    "logo": "./skills/slides-generate/assets/slides-generate.svg",
+    "logoDark": "./skills/slides-generate/assets/slides-generate.svg"
+  }
+}

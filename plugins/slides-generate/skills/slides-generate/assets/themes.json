@@ -1,0 +1,42 @@
+{
+  "default": "paper",
+  "typography": {
+    "title": 6.4,
+    "outcome": 4.7,
+    "body": 3.4,
+    "data": 3.1,
+    "note": 2.5
+  },
+  "themes": {
+    "paper": {
+      "label": "紙白靛藍",
+      "paper": "#F7F7F2",
+      "ink": "#16294A",
+      "muted": "#505F72",
+      "accent": "#244BC0",
+      "tint": "#E5EBFA",
+      "rule": "#C7CFD9",
+      "font": "sans"
+    },
+    "night": {
+      "label": "深海薄荷",
+      "paper": "#112537",
+      "ink": "#F1F8F8",
+      "muted": "#B8CBDC",
+      "accent": "#79E0CB",
+      "tint": "#1B3D4D",
+      "rule": "#425B70",
+      "font": "sans"
+    },
+    "tea": {
+      "label": "米杏茶褐",
+      "paper": "#FAF3E7",
+      "ink": "#402516",
+      "muted": "#775540",
+      "accent": "#A03E1B",
+      "tint": "#F3DFCA",
+      "rule": "#DAC5AE",
+      "font": "serif"
+    }
+  }
+}
