@@ -69,12 +69,18 @@ th{background:var(--tint);color:var(--accent)}
 .num{text-align:right}
 td.num{font-weight:bold}
 figure img{display:block;margin:auto;width:auto;height:auto;max-width:100%;max-height:47vh;object-fit:contain}
-.zoom{display:block;margin:auto;max-width:100%;padding:0;border:0}
-.zoom span{display:block;margin-top:.35em;color:var(--accent);font-size:calc(var(--note)*var(--factor))}
-dialog{background:var(--paper);color:var(--ink);border:0;padding:0;max-width:96vw;max-height:96vh}
+.picture{width:fit-content;max-width:100%;position:relative;margin:auto}
+.picture.vector{width:min(100%,calc(47vh * var(--ratio)))}
+.picture.vector img{width:100%}
+.zoom{display:block;margin:.3em auto 0;min-height:0;padding:0 .5em;border:0;color:var(--accent);font-size:calc(var(--note)*var(--factor))}
+.picture:has(.zoom:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
+.zoom:before{content:"";position:absolute;inset:0;cursor:zoom-in}
+.zoom:active:enabled{transform:none}
+dialog{background:var(--paper);color:var(--ink);border:0;padding:0;max-width:92vw;max-height:92dvh;overflow:hidden;border-radius:6px}
 dialog::backdrop{background:rgb(0 0 0 / .75)}
-dialog img{display:block;max-width:none}
-#close{position:sticky;top:0;left:0;background:var(--accent);color:var(--paper)}
+#original{max-width:92vw;max-height:calc(92dvh - 60px);overflow:auto;overscroll-behavior:contain}
+#original img{display:block;max-width:none}
+#close{display:block;margin:8px 8px 8px auto;min-width:44px;padding:0 .6em;background:var(--accent);color:var(--paper);font-size:1.5rem;line-height:1}
 footer{position:relative;border-top:2px solid var(--rule)}
 #progress{position:absolute;top:-2px;left:0;height:2px;background:var(--accent)}
 #counter{min-width:5em;text-align:center;font-variant-numeric:tabular-nums;word-spacing:.25em}
@@ -125,9 +131,9 @@ footer{position:relative;border-top:2px solid var(--rule)}
  html[data-theme]{--paper:white;--ink:#102039;--muted:#354258;--accent:#2144AD;--rule:#b4c0ce;--tint:#edf1f8;--factor:1!important;--base:14pt;--title:25pt;--result:15pt;--note:13pt;--data:13pt}
  #deck,main{display:block;padding:0;min-height:0;max-width:none}
  header{display:block;padding:0 0 6px;border:0}
- .tools,footer,.options button,dialog[open],.zoom span,.skip,#notice{display:none!important}
+ .tools,footer,.options button,dialog[open],.zoom,.skip,#notice{display:none!important}
  section,section[hidden]{display:block!important;break-after:page;padding:4mm 0 0}
- body:has(.example) section:not(:first-child):before{content:"虛構示例";display:block;color:var(--muted);font-size:11pt;margin-bottom:3mm}
+ body:has(.example) section:not(:first-of-type):before{content:"虛構示例";display:block;color:var(--muted);font-size:11pt;margin-bottom:3mm}
  section:last-child{break-after:auto}
  .lead{margin-bottom:4mm}
  .branch,.options,.outcome{display:block;padding:0;border:none;background:white}
@@ -136,6 +142,7 @@ footer{position:relative;border-top:2px solid var(--rule)}
  .outcome p{line-height:1.4}
  .outcome article>*{min-width:0;overflow-wrap:anywhere}
  figure img{max-height:108mm}
+ .picture.vector{width:min(100%,calc(108mm * var(--ratio)))}
  tr,li{break-inside:avoid}
 }
 </style>
@@ -174,7 +181,10 @@ footer{position:relative;border-top:2px solid var(--rule)}
  </nav>
 </footer>
 </div>
-<dialog id="detail" aria-label="原尺寸畫面"><button id="close">關閉放大畫面</button></dialog>
+<dialog id="detail" aria-label="放大畫面">
+ <button id="close" type="button" aria-label="關閉放大畫面" title="關閉放大畫面 (Esc)" autofocus>×</button>
+ <div id="original" tabindex="0" role="region" aria-label="原圖，可捲動查看"></div>
+</dialog>
 <script>
 "use strict";
 const el = id => document.getElementById(id);
@@ -258,12 +268,70 @@ document.querySelectorAll(".diagram").forEach(graph => {
     notes.forEach((note,j) => note.hidden = i!==j);
   });
 });
-document.querySelectorAll(".zoom").forEach(button => button.onclick = () => {
-  el("detail").append(button.querySelector("img").cloneNode());
-  el("detail").showModal();
+const dialog = el("detail"), original = el("original");
+// Keep pixel coverage diagnostics out of the audience view. Never infer legibility from size.
+const warned = new WeakSet();
+function checkPixels(img) {
+  const box = img.getBoundingClientRect();
+  if (!box.width || !img.naturalWidth || warned.has(img)) return;
+  const coverage = Math.min(img.naturalWidth / box.width, img.naturalHeight / box.height) / devicePixelRatio;
+  if (coverage < 0.99) {
+    warned.add(img);
+    console.info(img.closest("section").getAttribute("aria-label"),
+      "PNG 像素不足目前顯示需求，請核對原圖清晰度", coverage.toFixed(2));
+  }
+}
+const bitmaps = [...document.querySelectorAll(".picture:not(.vector) img")];
+if (bitmaps.length) {
+  const pixels = new ResizeObserver(entries => entries.forEach(entry => checkPixels(entry.target)));
+  bitmaps.forEach(img => {
+    pixels.observe(img);
+    img.addEventListener("load", () => checkPixels(img));
+  });
+  window.addEventListener("resize", () => bitmaps.forEach(checkPixels));
+}
+// The image has its own dimensions, independent of the control. Ignore hidden slides.
+function fitImage(img) {
+  const width = img.getBoundingClientRect().width;
+  if (!width || dialog.open) return;
+  const button = img.nextElementSibling;
+  const focused = button === document.activeElement;
+  button.hidden = img.naturalWidth < width * 1.25;
+  if (button.hidden && focused) pages[page-1].querySelector("h2").focus({preventScroll:true});
+}
+const fitImages = new ResizeObserver(entries => entries.forEach(entry => fitImage(entry.target)));
+document.querySelectorAll(".zoom").forEach(button => {
+  const img = button.previousElementSibling;
+  if (button.hasAttribute("data-auto")) {
+    if (img.complete) fitImages.observe(img);
+    else img.addEventListener("load", () => fitImages.observe(img), {once:true});
+  }
+  button.onclick = () => {
+    const copy = img.cloneNode();
+    if (img.closest(".vector")) {
+      copy.style.width = Math.max(img.naturalWidth, img.clientWidth * 2) + "px";
+      copy.style.height = "auto";
+    }
+    original.replaceChildren(copy);
+    dialog.showModal();
+    original.scrollTo(0,0);
+  };
 });
-el("close").onclick = () => el("detail").close();
-el("detail").onclose = () => el("detail").querySelector("img")?.remove();
+el("close").onclick = () => dialog.close();
+function outside(event) {
+  const box = dialog.getBoundingClientRect();
+  return event.target === dialog && (event.clientX < box.left || event.clientX >= box.right ||
+      event.clientY < box.top || event.clientY >= box.bottom);
+}
+let onBackdrop = false;
+dialog.onpointerdown = e => {onBackdrop = outside(e)};
+dialog.onclick = e => {if (onBackdrop && outside(e)) dialog.close()};
+dialog.onclose = () => {
+  if (dialog.open) return;
+  original.replaceChildren();
+  const button = pages[page-1].querySelector(".zoom[data-auto]");
+  if (button) fitImage(button.previousElementSibling);
+};
 updateMode();
 go(1,false);
 </script>

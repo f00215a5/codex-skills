@@ -16,6 +16,11 @@
       "accent": "#244BC0",
       "tint": "#E5EBFA",
       "rule": "#C7CFD9",
+      "success": "#116544",
+      "waiting": "#815000",
+      "warning": "#914400",
+      "error": "#AA2537",
+      "info": "#245D92",
       "font": "sans"
     },
     "night": {
@@ -26,6 +31,11 @@
       "accent": "#79E0CB",
       "tint": "#1B3D4D",
       "rule": "#425B70",
+      "success": "#7CE8AD",
+      "waiting": "#FFDE80",
+      "warning": "#FFB572",
+      "error": "#FFA5AA",
+      "info": "#A3D3FF",
       "font": "sans"
     },
     "tea": {
@@ -36,6 +46,11 @@
       "accent": "#A03E1B",
       "tint": "#F3DFCA",
       "rule": "#DAC5AE",
+      "success": "#215F40",
+      "waiting": "#724B00",
+      "warning": "#893D00",
+      "error": "#9B1F34",
+      "info": "#225284",
       "font": "serif"
     }
   }
