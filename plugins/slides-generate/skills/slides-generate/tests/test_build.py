@@ -108,6 +108,91 @@ class BuildTest(unittest.TestCase):
         public = build.audience_html(self.deck, checked, None, None)
         self.assertIn(base64.b64encode(checked[1]).decode(), public)
         self.assertNotIn("截圖.png", public)
+        for fields, control in [({}, "auto"), ({"image_role":"illustration"}, "off"),
+                                ({"image_role":"screenshot", "zoom":"auto"}, "auto"),
+                                ({"image_role":"diagram", "zoom":False}, "off"),
+                                ({"image_role":"illustration", "zoom":True}, "on")]:
+            variant = dict(page, **fields)
+            build.check_slide(variant, self.home)
+            figure = build.panel(variant, checked[1])
+            self.assertEqual("data-auto" in figure, control == "auto")
+            self.assertEqual("<button" in figure, control != "off")
+            self.assertIn('alt="測試圖片"', figure)
+
+    def vector_page(self):
+        page = self.deck["slides"][0]
+        del page["choices"]
+        page.update(image="插圖 A.SVG", image_role="illustration", alt="數量對照", reviewed=True)
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 160">'
+               '<g transform="translate(1 0)" fill="#008080"><path d="M1 2h76" stroke="black"/>'
+               '<text x="80" y="40" text-anchor="middle" font-family="sans-serif">'
+               '數量 <tspan font-size="22">2.5</tspan> 公斤 &amp; 件數</text></g></svg>')
+        (self.home / page["image"]).write_text(svg, encoding="utf8")
+        return page, svg
+
+    def test_vector_html_and_markdown(self):
+        page, _ = self.vector_page()
+        checked = build.check(self.deck, self.home)
+        html = build.audience_html(self.deck, checked, None, None)
+        self.assertIn('width="460" height="160"', html)
+        self.assertIn('src="data:image/svg+xml;base64,' + base64.b64encode(checked[1]).decode(), html)
+        self.assertNotIn("<tspan", html)
+        self.assertIn('alt="數量對照"', html)
+        self.assertIn(" 公斤 &amp; 件數", checked[1].decode())
+        self.assertIn(b"Microsoft JhengHei", checked[1])
+        self.assertNotIn("<button", build.panel(page, checked[1]))
+        self.assertIn("<button", build.panel(dict(page, zoom=True), checked[1]))
+        self.assertIn("data-auto", build.panel(dict(page, image_role="diagram"), checked[1]))
+        file = self.home / "案例.json"
+        file.write_text(json.dumps(self.deck), encoding="utf8")
+        out = self.home / "文字 版本"
+        subprocess.run([sys.executable, "-B", "-I", "-S", str(ROOT/"scripts"/"build.py"),
+                        str(file), "--format", "md", "--out", str(out)], check=True, capture_output=True)
+        self.assertEqual((out/"page-01.svg").read_bytes(), checked[1])
+        self.assertIn("![數量對照](page-01.svg)", (out/"slides.md").read_text("utf8"))
+
+    def test_vector_rejects_active_or_unreviewed_content(self):
+        page, svg = self.vector_page()
+        for fields in (dict(reviewed=False),dict(image_role="screenshot"),dict(image="../插圖 A.SVG")):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                build.check_slide(dict(page, **fields), self.home)
+        for fragment in ('<script/>', '<image href="a.png"/>', '<foreignObject/>', '<style/>',
+                         '<rect fill="url(#paint)"/>', '<rect stroke="u&#114;l(#paint)"/>',
+                         '<g onclick="action()"/>', '<text style="fill:red">字</text>',
+                         '<a href="link"/>', '<use href="#shape"/>', '<animate/>',
+                         '<g xmlns="urn:other"/>', '<tspan/>', '<!--hidden-->', '<metadata/>'):
+            with self.subTest(fragment=fragment), self.assertRaises(ValueError):
+                build.clean_svg(svg.replace('</svg>', fragment + '</svg>').encode())
+        for prefix in ('<!DOCTYPE svg>', '<?xml-stylesheet href="a"?>'):
+            with self.assertRaises(ValueError):
+                build.clean_svg((prefix + svg).encode())
+
+    def test_vector_dimensions_and_limits(self):
+        _, svg = self.vector_page()
+        def replace(s):
+            return svg.replace('viewBox="0 0 460 160"',s).encode()
+        self.assertIn(b'viewBox="0 0 460.0 160.0"', build.clean_svg(replace('width="460px" height="160"')))
+        for bad in ('', 'width="0" height="30"', 'viewBox="0 0 50 -2"', 'viewBox="0 0 inf 1"',
+                    'viewBox="0 0 1"', 'width="100%" height="50%"', 'width="1" height="99999"'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                build.clean_svg(replace(bad))
+        for data in (b"<svg", b" "*2097153, svg.encode("utf-16"),
+                     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
+                     svg.replace('</svg>', '<g>'*33 + '</g>'*33 + '</svg>').encode()):
+            with self.assertRaises(ValueError):
+                build.clean_svg(data)
+
+    def test_invalid_zoom_input(self):
+        page = self.deck["slides"][0]
+        with self.assertRaisesRegex(ValueError, "圖片頁"):
+            build.check_slide(dict(page, zoom=False), self.home)
+        del page["choices"]
+        page.update(image="a.png", alt="試排", reviewed=True)
+        for value in (1, 0, "true", "false", None, [], {}):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "zoom"):
+                build.check_slide(dict(page, zoom=value), self.home)
+        with self.assertRaisesRegex(ValueError, "image_role"):
+            build.check_slide(dict(page, image_role="banner"), self.home)
 
     def test_cli_in_another_directory(self):
         cmd = [sys.executable, "-I", "-B", "-X", "utf8", str(ROOT / "scripts" / "build.py"),
@@ -161,12 +246,64 @@ class BuildTest(unittest.TestCase):
                 self.assertIn(it["label"],text)
                 self.assertIn(it["label"],html)
         self.assertIn("route stop",html)
-        self.assertIn("→ 停止",text)
+        self.assertIn("【提示】已核准 → 另提更正單",text)
+        self.assertNotIn("停止",text)
         self.assertEqual(html.count('class="connector"'),5)
         self.assertEqual(html.count('class="rail"'),3)
         self.assertIn("--pct:66.6667%",html)
         self.assertNotIn("先指二樓",html)
         self.assertIn("先指二樓",build.rehearsal(d)[0])
+
+    def test_legacy_decision_routing(self):
+        d = build.load(ROOT/"assets"/"flow-example.json")
+        f = d["slides"][0]["flow"]
+        for item in f["items"]:
+            item.pop("status")
+            item["detail"] = "補充文字"
+        build.check(d, self.home)
+        self.assertIn("→ 停止", build.audience_md(d, {}))
+        self.assertIn("<em>停止</em>", build.flow_html(f))
+        self.assertIn("--pass:2", build.flow_html(f))
+
+    def test_decision_status_and_routing_are_independent(self):
+        d = build.load(ROOT/"assets"/"flow-example.json")
+        f = d["slides"][0]["flow"]
+        for item in f["items"]:
+            item.pop("detail", None)
+        for key, (_, label) in build.STATUS.items():
+            f["items"][-1]["status"] = key
+            build.check(d, self.home)
+            body = build.flow_html(f)
+            self.assertNotIn("figcaption", body)
+            self.assertIn(f'data-status="{key}"', body)
+            self.assertIn("--pass:2", body)
+            self.assertEqual(body.count('class="single-end"'), 2)
+            self.assertNotIn("停止", body)
+            line = next(s for s in build.audience_md(d, {}).splitlines() if "已核准 →" in s)
+            self.assertIn("【" + label + "】", line)
+            self.assertNotIn(f["end"], line)
+        for field, value in [("status", "red"), ("status", []), ("status", None), ("detail", " ")]:
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, field):
+                build.flow_parts(dict(f, items=[f["items"][0], dict(f["items"][1], **{field:value})]))
+
+    def test_custom_status_palette_and_legacy_theme(self):
+        cfg = self.home / "theme.json"
+        for key in ("night", "paper", "tea"):
+            theme = build.load(ROOT/"assets"/"themes.json")["themes"][key]
+            old = {k:v for k,v in theme.items() if k not in build.STATUS}
+            for color in (None, "#AB1234", "#XYZ123", False):
+                if color is not None:
+                    old["error"] = color
+                cfg.write_text(json.dumps({"themes":{"legacy":old}}), encoding="utf8")
+                if color is not None and color != "#AB1234":
+                    with self.assertRaisesRegex(ValueError, "色碼"):
+                        build.style_options(cfg, "legacy")
+                else:
+                    rule = build.style_options(cfg, "legacy")[1].splitlines()[-1]
+                    for state in build.STATUS:
+                        self.assertIn(f"--{state}:#", rule)
+                    if color:
+                        self.assertIn("--error:" + color, rule)
 
     def test_diagram_contract(self):
         d = build.load(ROOT/"assets"/"flow-example.json")

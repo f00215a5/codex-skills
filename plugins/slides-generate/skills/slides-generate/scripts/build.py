@@ -9,10 +9,13 @@ from pathlib import Path
 import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 import zlib
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 COLORS = ("paper", "ink", "muted", "accent", "tint", "rule")
+STATUS = {"success": ("✓", "通過"), "waiting": ("…", "等待"), "warning": ("!", "注意"),
+          "error": ("×", "受阻"), "info": ("i", "提示")}
 FONTS = {"sans": '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif',
          "serif": '"Songti TC","Noto Serif TC","PMingLiU",serif'}
 
@@ -44,13 +47,8 @@ def listing(value, name, count=1):
     return value
 
 
-def clean_png(folder, image):
+def clean_png(data):
     # Strip ancillary chunks, including EXIF and textual metadata. Pixel review is still needed.
-    rel = Path(image)
-    require(not rel.drive and not rel.root and ".." not in rel.parts, "圖片請用相對路徑")
-    path = (folder / rel).resolve()
-    require(folder in path.parents and path.suffix.lower() == ".png", "限輸入目錄內的 PNG")
-    data = path.read_bytes()
     require(data.startswith(b"\x89PNG\r\n\x1a\n"), "圖片不是 PNG")
     out = bytearray(data[:8])
     pos = 8
@@ -71,13 +69,129 @@ def clean_png(folder, image):
     return bytes(out)
 
 
+# Only accept static drawings. Rebuild a fresh document, never embed author markup in the DOM.
+SVG_NS = "http://www.w3.org/2000/svg"
+SVG_FIELDS = {
+    "svg": "width height viewBox", "g": "", "path": "d", "line": "x1 y1 x2 y2",
+    "rect": "x y rx ry width height", "circle": "cx cy r", "ellipse": "cx cy rx ry",
+    "polygon": "points", "polyline": "points", "text": "x y dx dy", "tspan": "x y dx dy",
+}
+SVG_PAINT = set(("fill fill-opacity stroke stroke-opacity stroke-width stroke-linejoin "
+                 "stroke-linecap stroke-dasharray opacity transform font-family font-size "
+                 "font-weight text-anchor dominant-baseline letter-spacing fill-rule").split())
+
+
+def svg_value(key, value):
+    # Constrain paint values to literal colors. No styles, references or CSS escapes.
+    if key in ("fill", "stroke"):
+        return re.fullmatch(r"#(?:[\da-fA-F]{3,4}|[\da-fA-F]{6}|[\da-fA-F]{8})|[a-zA-Z]+", value)
+    if key == "transform":
+        return re.fullmatch(r"(?:(?:translate|rotate|scale|matrix|skewX|skewY)\s*\([0-9.eE+,\s-]+\)[\s,]*)+", value)
+    if key == "font-family":
+        return re.fullmatch(r"""[\w\s,'"-]+""", value)
+    if key == "d":
+        return re.fullmatch(r"[MmZzLlHhVvCcSsQqTtAa0-9.eE+,\s-]+", value)
+    return re.fullmatch(r"[a-zA-Z0-9.,%+\s-]+", value)
+
+
+def clean_svg(data):
+    require(len(data) <= 2 * 1024 * 1024, "SVG 超過 2 MiB，請簡化圖形")
+    try:
+        source = data.decode("utf-8-sig").strip()
+    except UnicodeDecodeError as exc:
+        raise ValueError("SVG 請使用 UTF-8") from exc
+    source = re.sub(r"^<\?xml\s+[^?]*\?>", "", source, count=1)
+    require("\0" not in source and "<!" not in source and "<?" not in source,
+            "SVG 請移除宣告、註解及處理指令")
+    try:
+        root = ET.fromstring(source)
+    except ET.ParseError as exc:
+        raise ValueError("SVG 格式有誤") from exc
+    prefix = "{" + SVG_NS + "}"
+    require(root.tag == prefix + "svg", "SVG 需宣告標準 xmlns")
+    count = 0
+
+    def copy_node(el, parent=None, depth=0):
+        nonlocal count
+        count += 1
+        require(depth <= 32 and count <= 10000, "SVG 過於複雜，請簡化圖形")
+        name = el.tag.removeprefix(prefix)
+        require(el.tag.startswith(prefix) and name in SVG_FIELDS, "SVG 僅支援靜態圖形與文字")
+        if parent is not None:
+            require(name != "svg" and ((parent in ("svg", "g") and name != "tspan") or
+                    (parent in ("text", "tspan") and name == "tspan")), "SVG 元素層級不支援")
+        node = ET.Element(name)
+        for key, val in el.attrib.items():
+            require(key in SVG_PAINT or key in SVG_FIELDS[name].split(), f"SVG 不支援 {key} 屬性")
+            require(svg_value(key, val.strip()), f"SVG 的 {key} 值不支援")
+            node.set(key, val.strip())
+        if name in ("text", "tspan"):
+            node.text = el.text
+        else:
+            require(not (el.text or "").strip(), "SVG 文字請放在 text 內")
+        for child in el:
+            sub = copy_node(child, name, depth + 1)
+            if name in ("text", "tspan"):
+                sub.tail = child.tail
+            else:
+                require(not (child.tail or "").strip(), "SVG 文字請放在 text 內")
+            node.append(sub)
+        return node
+
+    svg = copy_node(root)
+    require(any(el.tag not in ("svg", "g") for el in svg.iter()), "SVG 缺少圖形或文字")
+    svg.set("xmlns", SVG_NS)
+    if "viewBox" in svg.attrib:
+        coords = re.split(r"[\s,]+", svg.get("viewBox"), maxsplit=4)
+        require(len(coords) == 4, "SVG viewBox 需有四個數字")
+        box = [float(v) for v in coords]
+        require(all(map(math.isfinite, box)) and min(box[2:]) > 0,
+                "SVG viewBox 需有四個數字及正寬高")
+    else:
+        box = None
+    dims = [svg.get(k) for k in ("width", "height")]
+    if all(v is None for v in dims):
+        require(box, "SVG 需要 viewBox 或明確寬高")
+        w, h = box[2:]
+    else:
+        require(all(v and re.fullmatch(r"\d+(?:\.\d+)?(?:px)?", v) for v in dims),
+                "SVG 寬高請使用正數或 px")
+        w, h = (float(v.removesuffix("px")) for v in dims)
+    require(1 <= w <= 32768 and 1 <= h <= 32768, "SVG 寬高超出範圍")
+    if not box:
+        svg.set("viewBox", f"0 0 {w} {h}")
+    svg.set("width", format(w, ".12g"))
+    svg.set("height", format(h, ".12g"))
+    if "font-family" not in svg.attrib:
+        svg.set("font-family", "Microsoft JhengHei, PingFang TC, Noto Sans TC, sans-serif")
+    return ET.tostring(svg, encoding="utf-8")
+
+
+def load_image(folder, image, role):
+    rel = Path(image)
+    require(not rel.drive and not rel.root and ".." not in rel.parts, "圖片請用相對路徑")
+    path = (folder / rel).resolve()
+    ext = path.suffix.lower()
+    require(folder in path.parents and ext in (".png", ".svg") and ext == rel.suffix.lower(),
+            "限輸入目錄內的 PNG 或靜態 SVG")
+    if ext == ".png":
+        return clean_png(path.read_bytes())
+    require(role != "screenshot", "操作截圖請先遮蔽並扁平化為 PNG")
+    with path.open("rb") as stream:
+        return clean_svg(stream.read(2 * 1024 * 1024 + 1))
+
+
+def image_extension(image):
+    return "svg" if image.startswith(b"<svg") else "png"
+
+
 def flow_parts(flow):
     """Validate routes and return only the fields actually shown to the audience."""
     require(isinstance(flow, dict), "flow 需為物件")
     kind = flow.get("kind")
     require(kind in ("linear", "decision", "lanes", "compare"), "未知圖解類型")
     items = listing(flow.get("items"), "items", 2)
-    fields = {"linear": ("label", "detail"), "decision": ("label", "action", "detail"),
+    fields = {"linear": ("label", "detail"), "decision": ("label", "action"),
               "lanes": ("role", "label"), "compare": ("label",)}[kind]
     require(len(items) <= (4 if kind == "decision" else 5), "圖解節點太多，請按階段拆圖")
     require(set(flow) <= {"kind", "items", *{"decision": ("start", "end"),
@@ -94,7 +208,8 @@ def flow_parts(flow):
     for item in items:
         require(isinstance(item, dict), "圖解分項需為物件")
         words(item, *fields)
-        allowed = set(fields) | {"decision": {"stop"}, "compare": {"before","after"}}.get(kind,set())
+        allowed = set(fields) | {"decision": {"stop", "status", "detail"},
+                                 "compare": {"before", "after"}}.get(kind, set())
         require(set(item) <= allowed, "圖解分項有未支援的欄位")
         require(item["label"] not in names, "圖解節點名稱重複")
         names.add(item["label"])
@@ -103,9 +218,15 @@ def flow_parts(flow):
             stop = item.get("stop", False)
             require(type(stop) is bool and not (stopped and not stop), "請將停止分支排在最後")
             visible.append(item["action"])
-            if stop:
+            if "status" in item:
+                status = item["status"]
+                require(isinstance(status, str) and status in STATUS, "status 需為 " + "、".join(STATUS))
+                visible.append(STATUS[status][1])
+            elif stop:
                 visible.append("停止")
-            notes.append(item["detail"])
+            if "detail" in item:
+                words(item, "detail")
+                notes.append(item["detail"])
             stopped = stop
         elif kind == "lanes":
             if item["role"] not in roles:
@@ -118,7 +239,8 @@ def flow_parts(flow):
                 visible.append(f'{value}{flow["unit"]}')
     if kind == "decision":
         require(not items[0].get("stop"), "至少需要一條可通往終點的路徑")
-        visible.append(max(notes, key=lambda x: len(re.sub(r"\s+", "", x))))
+        if notes:
+            visible.append(max(notes, key=lambda x: len(re.sub(r"\s+", "", x))))
     if kind == "lanes":
         require(2 <= len(roles) <= 4, "泳道圖需有兩到四個角色")
         visible.extend(roles)
@@ -132,13 +254,19 @@ def check_slide(page, folder):
     modes = [k for k in ("flow", "steps", "choices", "columns", "image") if k in page]
     require(len(modes) == 1, "請選用 flow、steps、choices、columns 或 image 其中一種")
     mode = modes[0]
+    require(mode == "image" or not {"zoom", "image_role"}.intersection(page),
+            "zoom 與 image_role 僅適用於圖片頁")
     if mode == "flow":
         flow_parts(page["flow"])
         return None
     if mode == "image":
         words(page, "image", "alt")
+        zoom = page.get("zoom", "auto")
+        require(type(zoom) is bool or zoom == "auto", "zoom 只接受 auto、true 或 false")
+        require(page.get("image_role", "auto") in ("auto", "screenshot", "diagram", "illustration"),
+                "image_role 需為 auto、screenshot、diagram 或 illustration")
         require(page.get("reviewed") is True, "請先人工檢查圖片遮蔽，再設定 reviewed")
-        return clean_png(folder, page["image"])
+        return load_image(folder, page["image"], page.get("image_role"))
     if mode == "columns":
         cols = listing(page[mode], mode)
         require(all(isinstance(c, str) and c.strip() for c in cols), "欄名不可空白")
@@ -223,6 +351,7 @@ def density(page):
 def style_options(path, selected):
     config = load(ASSETS / "themes.json")
     themes = config["themes"]
+    light_states, dark_states = themes["paper"], themes["night"]
     typography = config["typography"]
     if path:
         custom = load(path)
@@ -246,13 +375,20 @@ def style_options(path, selected):
     for key, theme in themes.items():
         require(re.fullmatch("[a-z][a-z0-9-]*", key), "主題 ID 請用小寫英文、數字與連字號")
         words(theme, "label", "font", *COLORS)
-        require(set(theme) <= {"label", "font", "scale", *COLORS}, "主題屬性有誤")
+        require(set(theme) <= {"label", "font", "scale", *COLORS, *STATUS}, "主題屬性有誤")
         require(theme["font"] in FONTS and .85 <= number(theme.get("scale", 1), "scale") <= 1.25,
                 "字型或字級比例有誤")
         if "scale" in theme:
             print("舊版 scale 已停用，請用 typography 統一設定各主題的字級。", file=sys.stderr)
-        require(all(re.fullmatch("#[0-9a-fA-F]{6}", theme[k]) for k in COLORS), "色碼須用 #RRGGBB")
-        props = [f"--{k}:{theme[k]}" for k in COLORS]
+        colors = {k: theme[k] for k in (*COLORS, *STATUS) if k in theme}
+        require(all(isinstance(v, str) and re.fullmatch("#[0-9a-fA-F]{6}", v) for v in colors.values()),
+                "色碼須用 #RRGGBB")
+        # Legacy custom themes have no state palette. Choose a light/dark baseline by background.
+        rgb = bytes.fromhex(theme["paper"][1:])
+        light = sum(c*w for c, w in zip(rgb, (.213, .715, .072))) >= 128
+        palette = light_states if light else dark_states
+        props = [f"--{k}:{colors[k]}" for k in COLORS]
+        props.extend(f"--{k}:{colors.get(k, palette[k])}" for k in STATUS)
         props.append(f'--heading:{FONTS[theme["font"]]}')
         css.append(f'html[data-theme="{key}"]' + "{" + ";".join(props) + "}")
         flag = " selected" if key == selected else ""
@@ -280,20 +416,28 @@ def flow_html(flow):
         out.append(f'<figcaption>{e(flow["effect"])}</figcaption>')
     elif kind == "decision":
         count = sum(not it.get("stop") for it in items)
+        captions = []
         out.append(f'<div class="origin">{e(flow["start"])}</div>'
                    f'<div class="paths" role="group" aria-label="{e(flow["start"])}" style="--pass:{count}">')
         for j, it in enumerate(items):
             stop = it.get("stop", False)
-            end = '<em>停止</em>' if stop else f'<em class="single-end">→ {e(flow["end"])}</em>'
-            out.append(f'<div class="route {"stop" if stop else "pass"}" data-route="{j+1}">'
+            attr, badge = "", "<em>停止</em>" if stop else ""
+            if "status" in it:
+                status = it["status"]
+                symbol, label = STATUS[status]
+                attr = f' data-status="{status}"'
+                badge = f'<em><b aria-hidden="true">{symbol}</b> {label}</em>'
+            end = "" if stop else f'<em class="single-end">→ {e(flow["end"])}</em>'
+            detail = e(it.get("detail", ""))
+            note = f'<span class="print-note">{detail}</span>' if detail else ""
+            captions.append(f'<span{attr}{"" if j==0 else " hidden"}>{detail}</span>')
+            out.append(f'<div class="route {"stop" if stop else "pass"}" data-route="{j+1}"{attr}>'
                        f'<button type="button" aria-pressed="{str(j==0).lower()}">'
-                       f'<strong>{e(it["label"])}</strong><span>{e(it["action"])}</span>{end}</button>'
-                       f'<span class="print-note">{e(it["detail"])}</span></div>')
-        out.append(f'<div class="finish">{e(flow["end"])}</div></div>'
-                   '<figcaption aria-live="polite">')
-        for j, it in enumerate(items):
-            out.append(f'<span{"" if j==0 else " hidden"}>{e(it["detail"])}</span>')
-        out.append('</figcaption>')
+                       f'<strong>{e(it["label"])}</strong><span>{e(it["action"])}</span>{badge}{end}</button>'
+                       f'{note}</div>')
+        out.append(f'<div class="finish">{e(flow["end"])}</div></div>')
+        if any("detail" in it for it in items):
+            out.append('<figcaption aria-live="polite">' + ''.join(captions) + '</figcaption>')
     else:
         roles = list(dict.fromkeys(it["role"] for it in items)) if kind=="lanes" else []
         out.append(f'<div class="tracks" style="--rows:{len(roles) or 1}">')
@@ -320,10 +464,21 @@ def panel(page, image):
         return flow_html(page["flow"])
     if image:
         b64 = base64.b64encode(image).decode("ascii")
-        width, height = struct.unpack_from(">II", image, 16)
-        return ('<figure><button class="zoom" aria-haspopup="dialog" title="放大畫面">'
-                f'<img width="{width}" height="{height}" src="data:image/png;base64,{b64}" alt="{e(page["alt"])}">'
-                '<span>放大畫面</span></button></figure>')
+        if image_extension(image) == "svg":
+            svg = ET.fromstring(image)
+            width, height = (float(svg.get(k)) for k in ("width", "height"))
+            frame = f'class="picture vector" style="--ratio:{width / height:.10f}"'
+            mime = "svg+xml"
+        else:
+            width, height = struct.unpack_from(">II", image, 16)
+            frame, mime = 'class="picture"', "png"
+        zoom, role = page.get("zoom", "auto"), page.get("image_role", "auto")
+        control = ""
+        if zoom is True or (zoom == "auto" and role != "illustration"):
+            auto = "" if zoom is True else ' hidden data-auto'
+            control = f'<button class="zoom" type="button" aria-haspopup="dialog"{auto}>放大畫面</button>'
+        return (f'<figure {frame}><img width="{max(1,round(width))}" height="{max(1,round(height))}" '
+                f'src="data:image/{mime};base64,{b64}" alt="{e(page["alt"])}">{control}</figure>')
     if "steps" in page:
         steps = "".join(f'<li><strong>{e(v["label"])}</strong><span>{e(v["detail"])}</span></li>'
                         for v in page["steps"])
@@ -388,8 +543,12 @@ def audience_md(data, images):
                     unit = md(f["unit"])
                     lines.append(f'- {label}　{md(f["before"])} {it["before"]}{unit} → {md(f["after"])} {it["after"]}{unit}')
                 elif f["kind"] == "decision":
-                    dest = "停止" if it.get("stop") else md(f["end"])
-                    lines.append(f'- {label} → {md(it["action"])} → {dest}。{md(it["detail"])}')
+                    status = f'【{STATUS[it["status"]][1]}】' if "status" in it else ""
+                    dest = "" if it.get("stop") else " → " + md(f["end"])
+                    if it.get("stop") and not status:
+                        dest = " → 停止"
+                    detail = "。" + md(it["detail"]) if "detail" in it else ""
+                    lines.append(f'- {status}{label} → {md(it["action"])}{dest}{detail}')
                 elif f["kind"] == "lanes":
                     lines.append(f'{j}. **{md(it["role"])}**　{label}')
                 else:
@@ -407,7 +566,7 @@ def audience_md(data, images):
             lines.append(row("---:" if j in p.get("numeric", []) else "---" for j in range(len(p["columns"]))))
             lines.extend(row(map(md, r)) for r in p["rows"])
         elif i in images:
-            lines.append(f'![{md(p["alt"])}](page-{i:02}.png)')
+            lines.append(f'![{md(p["alt"])}](page-{i:02}.{image_extension(images[i])})')
         else:
             for n, v in enumerate(p["steps"], 1):
                 lines.append(f'{n}. **{md(v["label"])}**　{md(v["detail"])}')
@@ -471,7 +630,7 @@ def main():
         else:
             require(not args.theme, "Markdown 不套用 HTML 主題")
             files["slides.md"] = audience_md(data, images)
-            files.update({f"page-{i:02}.png": b for i, b in images.items()})
+            files.update({f"page-{i:02}.{image_extension(b)}": b for i, b in images.items()})
         args.out.mkdir(parents=True, exist_ok=False)
         for name, body in files.items():
             (args.out / name).write_bytes(body if isinstance(body, bytes) else body.encode("utf-8"))
