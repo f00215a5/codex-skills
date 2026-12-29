@@ -98,6 +98,43 @@ class BuildAndVerifyTests(unittest.TestCase):
         self.assertEqual(build.returncode, 0, build.stderr)
         return run(VERIFY_SCRIPT, "--docx", str(self.docx_path), "--manifest", str(self.manifest_path))
 
+    def _write_natural_captions(self) -> None:
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        for section in manifest["chapter"]["sections"]:
+            for step in section["steps"]:
+                step["caption"] = "「訂單」頁籤的" + step["caption"]
+        manifest["chapter"]["sections"][0]["steps"][0]["caption"] = "「訂單」頁籤的紅框 1 與紅框 2。"
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_numbered_caption_may_begin_with_control_name(self) -> None:
+        self._write_natural_captions()
+        check = self.build_and_verify()
+        self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_missing_second_reference_is_detected_on_the_same_image(self) -> None:
+        self._write_natural_captions()
+        self.assertEqual(self.build_and_verify().returncode, 0)
+        doc = Document(self.docx_path)
+        paragraph = next(p for before, p in zip(doc.paragraphs, doc.paragraphs[1:]) if before._p.xpath(".//w:drawing") and "與紅框 2" in p.text)
+        paragraph.text = paragraph.text.replace("與紅框 2", "")
+        doc.save(self.docx_path)
+        check = run(VERIFY_SCRIPT, "--docx", str(self.docx_path), "--manifest", str(self.manifest_path))
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("[FAIL] caption sequence", check.stdout)
+
+    def test_numbers_moved_between_adjacent_figures_fail_even_if_order_is_unchanged(self) -> None:
+        self.assertEqual(self.build_and_verify().returncode, 0)
+        doc = Document(self.docx_path)
+        paragraphs = [p for p in doc.paragraphs if p._p.xpath(".//w:drawing")]
+        ordered = doc.paragraphs
+        indices = [i + 1 for i,p in enumerate(ordered) if p._p.xpath(".//w:drawing")]
+        self.assertEqual(len(paragraphs), 4)
+        ordered[indices[0]].text, ordered[indices[1]].text = ordered[indices[1]].text, ordered[indices[0]].text
+        doc.save(self.docx_path)
+        check = run(VERIFY_SCRIPT, "--docx", str(self.docx_path), "--manifest", str(self.manifest_path))
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("[FAIL] caption sequence", check.stdout)
+
     def test_round_trip_build_passes_structure_qa(self) -> None:
         verify = self.build_and_verify()
         self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
@@ -163,11 +200,23 @@ class BuildAndVerifyTests(unittest.TestCase):
             for paragraph in document.paragraphs
             if paragraph.style.name.startswith("Heading")
         ]
-        self.assertEqual(headings[:2], ["更新紀錄", "修訂狀態"])
+        self.assertEqual(headings[:2], ["更新紀錄", "使用提醒"])
+        self.assertNotIn("修訂狀態", headings)
         self.assertEqual(
             [cell.text for cell in document.tables[0].rows[0].cells][:3],
             ["版本", "日期", "更新內容"],
         )
+
+    def test_verifier_rejects_return_of_a_second_version_table(self) -> None:
+        self.assertEqual(self.build_and_verify().returncode, 0)
+        d = Document(self.docx_path)
+        t = d.add_table(rows=2, cols=3)
+        for cell, label in zip(t.rows[0].cells, ["文件版本", "日期", "本次修訂摘要"]):
+            cell.text = label
+        d.save(self.docx_path)
+        result = run(VERIFY_SCRIPT, "--docx", str(self.docx_path))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[FAIL] only one version history table", result.stdout)
 
     def test_chapters_list_builds_and_verifies_each_chapter(self) -> None:
         manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))

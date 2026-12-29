@@ -39,6 +39,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--docx", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--previous", type=Path, help="Prior immutable preview.json for the same task.")
+    parser.add_argument("--structure-report", type=Path, help="Check current audit before decoding images.")
     parser.add_argument("--dpi", default=96.0, type=float)
     return parser.parse_args(argv)
 
@@ -108,13 +110,22 @@ def _image_occurrences(paragraph: Paragraph, document: DocumentType) -> list[dic
             item.update(status="blocked", reason="inline_extent_missing")
             occurrences.append(item)
             continue
+        rect = blip.getparent().find(qn("a:srcRect"))
+        try:
+            crop = [int(rect.get(k, "0")) for k in "ltrb"] if rect is not None else [0] * 4
+            if any(v < 0 for v in crop) or crop[0]+crop[2] >= 100000 or crop[1]+crop[3] >= 100000:
+                raise ValueError()
+        except ValueError:
+            occurrences.append({"status": "blocked", "reason": "unsupported_image_crop"})
+            continue
+        item["crop"] = crop
         item["inline_emu"] = {"cx": extent[0], "cy": extent[1]}
         item["status"] = "pass"
         occurrences.append(item)
     return occurrences
 
 
-def _scale_image(part: Any, destination: Path, extent: tuple[int, int], dpi: float) -> dict[str, Any]:
+def _scale_image(part: Any, destination: Path, extent: tuple[int, int], dpi: float, crop=(0, 0, 0, 0)) -> dict[str, Any]:
     if dpi <= 0 or not math.isfinite(dpi) or dpi > MAX_DPI:
         raise ValueError("dpi must be a positive finite number")
     blob = getattr(part, "blob", None)
@@ -135,6 +146,12 @@ def _scale_image(part: Any, destination: Path, extent: tuple[int, int], dpi: flo
         source.load()
         source_size = source.size
         image = source.convert("RGBA")
+        if any(crop):
+            left, top, right, bottom = crop
+            image = image.crop((round(image.width*left/100000), round(image.height*top/100000),
+                                round(image.width*(100000-right)/100000), round(image.height*(100000-bottom)/100000)))
+            if not image.width or not image.height:
+                raise ValueError("empty image crop")
         if image.size != (width_px, height_px):
             image = image.resize((width_px, height_px), Image.Resampling.LANCZOS)
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +165,29 @@ def _scale_image(part: Any, destination: Path, extent: tuple[int, int], dpi: flo
     }
 
 
-def build_preview(docx_path: Path, output_dir: Path, dpi: float) -> dict[str, Any]:
+def _previous_images(previous, dpi):
+    if not previous:
+        return {}
+    data = json.loads(previous.read_text(encoding="utf-8-sig"))
+    if data.get("status") != "pass" or data.get("dpi") != dpi or data.get("scale_version") != 1:
+        return {}
+    root = (previous.parent / "images").resolve()
+    prior = {}
+    for entry in data["images"]:
+        path = (previous.parent / entry["path"]).resolve()
+        dims = entry["inline_emu"]
+        expected = hashlib.sha256(json.dumps([entry["source_blob_sha256"], [dims["cx"], dims["cy"]],
+                                             entry["crop"], float(dpi)]).encode()).hexdigest()
+        if (entry["scale_key"] == expected and path.parent == root and path.is_file()
+                and sha256(path) == entry["preview_sha256"]):
+            prior[entry["scale_key"]] = path, entry
+    return prior
+
+
+def build_preview(docx_path: Path, output_dir: Path, dpi: float, previous=None) -> dict[str, Any]:
+    prior = _previous_images(previous, dpi)
+    cache = {}
+    scaled_count = 0
     document = Document(str(docx_path))
     image_dir = output_dir / "images"
     image_dir.mkdir(parents=True, exist_ok=True)
@@ -202,12 +241,24 @@ def build_preview(docx_path: Path, output_dir: Path, dpi: float) -> dict[str, An
                 extent = occurrence["inline_emu"]
                 output_name = f"{image_id}.png"
                 try:
-                    scaled = _scale_image(
-                        part,
-                        image_dir / output_name,
-                        (extent["cx"], extent["cy"]),
-                        dpi,
-                    )
+                    dims = (extent["cx"], extent["cy"])
+                    crop = occurrence["crop"]
+                    digest = hashlib.sha256(part.blob).hexdigest()
+                    key = hashlib.sha256(json.dumps([digest, dims, crop, float(dpi)]).encode()).hexdigest()
+                    if key in cache:
+                        output_name, scaled = cache[key]
+                    elif key in prior:
+                        path, old = prior[key]
+                        data = path.read_bytes()
+                        if hashlib.sha256(data).hexdigest() != old["preview_sha256"]:
+                            raise ValueError("previous preview changed")
+                        (image_dir / output_name).write_bytes(data)
+                        scaled = {k: old[k] for k in ("source_size_px", "scaled_size_px",
+                                                       "source_blob_sha256", "preview_sha256")}
+                    else:
+                        scaled = _scale_image(part, image_dir / output_name, dims, dpi, crop)
+                        scaled_count += 1
+                    cache[key] = output_name, scaled
                 except (OSError, ValueError) as error:
                     occurrence.update(status="blocked", reason="image_decode_or_scale_failed")
                     findings.append({"code": "image_decode_or_scale_failed", "image": image_id})
@@ -215,7 +266,7 @@ def build_preview(docx_path: Path, output_dir: Path, dpi: float) -> dict[str, An
                     occurrence.update(scaled)
                     occurrence["path"] = f"images/{output_name}"
                     images.append({
-                        "id": image_id,
+                        "id": image_id, "scale_key": key, "crop": crop,
                         "path": occurrence["path"],
                         "part": occurrence["part"],
                         "inline_emu": occurrence["inline_emu"],
@@ -247,7 +298,8 @@ def build_preview(docx_path: Path, output_dir: Path, dpi: float) -> dict[str, An
     return {
         "schema_version": SCHEMA_VERSION,
         "docx": {"path": docx_path.name, "sha256": sha256(docx_path), "size_bytes": docx_path.stat().st_size},
-        "dpi": dpi,
+        "dpi": dpi, "scale_version": 1, "scaled_count": scaled_count,
+        "reused_count": len(images) - scaled_count,
         "render_visual": {"status": "not_performed", "reason": "lite preview reads OOXML and inline images; it does not render Word pages."},
         "blocks": blocks,
         "images": images,
@@ -298,7 +350,15 @@ def main(argv: list[str] | None = None) -> int:
         with zipfile.ZipFile(docx_path) as archive:
             archive.testzip()
         output_dir.mkdir(parents=True, exist_ok=True)
-        report = build_preview(docx_path, output_dir, args.dpi)
+        if args.structure_report:
+            audit = json.loads(args.structure_report.read_text(encoding="utf-8-sig"))
+            if (audit.get("mechanical_status") not in ("pass", "manual_review")
+                    or audit.get("docx", {}).get("sha256") != sha256(docx_path)
+                    or audit.get("package", {}).get("status") != "pass"
+                    or (audit.get("package", {}).get("media")
+                        and audit.get("image_evidence", {}).get("status") != "pass")):
+                raise ValueError("failed or stale structure report")
+        report = build_preview(docx_path, output_dir, args.dpi, args.previous)
         (output_dir / "preview.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
@@ -306,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"PREVIEW_JSON={output_dir / 'preview.json'}")
         print(f"PREVIEW_HTML={output_dir / 'preview.html'}")
         return 0 if report["status"] == "pass" else 1
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as error:
         print(f"preview_docx.py: {error}", file=sys.stderr)
         return 2
 

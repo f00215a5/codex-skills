@@ -8,7 +8,7 @@ cores in their manifest regions.  It never accepts a global count of red
 pixels, and it never treats a geometry/color result as semantic approval of a
 control target.
 
-This module is self-contained so the full profile can run without importing
+Each profile includes its own evidence module and runs without importing
 the lite profile or any Word/LibreOffice runtime.  A non-red color override is
 unsupported and fails closed; callers that need a different palette must add
 an explicitly reviewed, profile-specific renderer and evidence contract.
@@ -31,7 +31,8 @@ except ImportError:  # pragma: no cover - bundled runtime supplies Pillow
 
 
 ANNOTATION_RED = (214, 69, 69)
-DOCUMENT_TEAL = (15, 91, 91)
+DOCUMENT_TEAL = (15, 91, 91)  # prior document palette
+DOCUMENT_NAVY = (23, 63, 112)
 DEFAULT_STROKE = 3
 DEFAULT_FONT_SIZE = 26
 DEFAULT_TOLERANCE = 42
@@ -549,49 +550,11 @@ def _declared_hash(manifest: Mapping[str, Any], keys: tuple[str, ...]) -> tuple[
     return None, None
 
 
-def annotation_input_payload(
-    manifest: Mapping[str, Any], *, stroke: int = DEFAULT_STROKE, font_size: int = DEFAULT_FONT_SIZE
-) -> dict[str, Any]:
-    """Return the canonical pixel-affecting input payload used by provenance."""
-
-    annotations = manifest.get("annotations", [])
-    values: list[dict[str, Any]] = []
-    if isinstance(annotations, list):
-        for item in annotations:
-            if not isinstance(item, Mapping):
-                values.append({"invalid": item})
-                continue
-            box = item.get("bbox")
-            value: dict[str, Any] = {
-                "id": item.get("id"),
-                "bbox": {
-                    key: box.get(key) for key in ("x", "y", "width", "height")
-                } if isinstance(box, Mapping) else box,
-            }
-            cursor = item.get("cursor")
-            if isinstance(cursor, Mapping):
-                value["cursor"] = {key: cursor.get(key) for key in ("x", "y")}
-            elif cursor is not None:
-                value["cursor"] = cursor
-            for key in ("badge", "badgePosition"):
-                if key in item:
-                    value[key] = item[key]
-            values.append(value)
-    else:
-        values.append({"invalid": annotations})
-    return {"schema_version": 1, "stroke": stroke, "font_size": font_size, "annotations": values}
-
-
-def annotation_input_sha256(
-    manifest: Mapping[str, Any], *, stroke: int = DEFAULT_STROKE, font_size: int = DEFAULT_FONT_SIZE
-) -> str:
-    payload = json.dumps(
-        annotation_input_payload(manifest, stroke=stroke, font_size=font_size),
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+# Share the drawing tool's canonical numbers (e.g. 253 and 253.0).
+try:
+    from .evidence import annotation_input_payload, annotation_input_sha256
+except ImportError:
+    from evidence import annotation_input_payload, annotation_input_sha256
 
 
 def verify_annotation_output(
@@ -709,7 +672,7 @@ def verify_annotation_output(
                                 continue
                             marker_expected_points.update(expected_points)
                             red_hits = 0
-                            teal_hits = 0
+                            teal_hits = navy_hits = 0
                             changed_hits = 0
                             expected_match_hits = 0
                             for point in expected_points:
@@ -720,6 +683,8 @@ def verify_annotation_output(
                                     red_hits += 1
                                 if _near(actual_pixel, DOCUMENT_TEAL, tolerance):
                                     teal_hits += 1
+                                if _near(actual_pixel, DOCUMENT_NAVY, tolerance):
+                                    navy_hits += 1
                                 if _pixel_changed(actual_pixel, source_pixel):
                                     changed_hits += 1
                                 if _near(actual_pixel, expected_pixel, tolerance):
@@ -730,6 +695,8 @@ def verify_annotation_output(
                             component_ok = red_ratio >= MIN_RED_RATIO and match_ratio >= MIN_RED_RATIO
                             if not component_ok:
                                 reasons.append("annotation_color_missing")
+                                if navy_hits >= max(2, math.ceil(expected_count * 0.12)):
+                                    reasons.append("annotation_color_navy")
                                 if teal_hits >= max(2, math.ceil(expected_count * 0.12)):
                                     reasons.append("annotation_color_teal")
                                 if red_hits and red_ratio < MIN_RED_RATIO:

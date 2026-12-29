@@ -21,10 +21,10 @@
 ```text
 Windows PowerShell:
 & "<venv>\Scripts\python.exe" "<skill>\scripts\annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>"
-& "<venv>\Scripts\python.exe" "<skill>\scripts\annotate.py" draw --image "<redacted>.png" --annotations "<screenshot.json>" --output "<annotated>.png" --provenance-output "<annotation-provenance.json>"
+& "<venv>\Scripts\python.exe" "<skill>\scripts\annotate.py" draw --defer-pixels --image "<redacted>.png" --annotations "<screenshot.json>" --output "<annotated>.png" --provenance-output "<annotation-provenance.json>"
 macOS/Linux:
 "<venv>/bin/python" "<skill>/scripts/annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>"
-"<venv>/bin/python" "<skill>/scripts/annotate.py" draw --image "<redacted>.png" --annotations "<screenshot.json>" --output "<annotated>.png" --provenance-output "<annotation-provenance.json>"
+"<venv>/bin/python" "<skill>/scripts/annotate.py" draw --defer-pixels --image "<redacted>.png" --annotations "<screenshot.json>" --output "<annotated>.png" --provenance-output "<annotation-provenance.json>"
 ```
 
 `draw` 可以處理 `proposed` 預覽；不能為了讓它執行而先填 `verified`。預覽完成後，能直接看圖的獨立 reviewer 將 redacted 與 annotated 以 100% 並排核對：
@@ -39,16 +39,16 @@ macOS/Linux:
 
 ```text
 Windows PowerShell:
-& "<venv>\Scripts\python.exe" "<skill>\scripts\annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>" --output-image "<annotated>.png" --verify-output --require-approved
+& "<venv>\Scripts\python.exe" "<skill>\scripts\annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>" --require-approved
 & "<venv>\Scripts\python.exe" "<skill>\scripts\validate_screenshot_manifest.py" --manifest "<screenshot.json>" --output "<annotation-validation.json>" --verify-annotation-output --require-coordinate-provenance
 macOS/Linux:
-"<venv>/bin/python" "<skill>/scripts/annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>" --output-image "<annotated>.png" --verify-output --require-approved
+"<venv>/bin/python" "<skill>/scripts/annotate.py" check --image "<redacted>.png" --annotations "<screenshot.json>" --require-approved
 "<venv>/bin/python" "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<screenshot.json>" --output "<annotation-validation.json>" --verify-annotation-output --require-coordinate-provenance
 ```
 
 `--verify-output` 與 `--verify-annotation-output` 只做父圖綁定、標註像素和 hash 的機械檢查。`--require-approved` 只是建置前的狀態門檻；它不能證明 reviewer 看過正確的控制項。builder 的 `verified` 也不能代替獨立交付審核。若圖片無法檢視，標註 `operation` 與隱碼相關 review 保持 `blocked`，不要填 pass；可繼續其他已授權工作並交付 draft。
 
-DOM annotation 必須再執行 `validate_screenshot_manifest.py --require-coordinate-provenance`。`dom-manual-adjusted` 必須保存 `adjustmentReason`／`transformedBbox`；人工 bbox 與浮點換算不一致時 gate 保持 blocked，不能只改成 `checked`。實際畫圖可因 Pillow 的整數像素 rasterization 產生小於一像素的視覺差異，仍須由 reviewer 直接看 annotated PNG。
+DOM annotation 在同一次定稿檢查執行 `validate_screenshot_manifest.py --require-coordinate-provenance`。`dom-manual-adjusted` 必須保存 `adjustmentReason`／`transformedBbox`；人工 bbox 與浮點換算不一致時 gate 保持 blocked，不能只改成 `checked`。實際畫圖可因 Pillow 的整數像素 rasterization 產生小於一像素的視覺差異，仍須由 reviewer 直接看 annotated PNG。
 
 `annotate.py draw --provenance-output` 會記錄 redacted 父圖、annotated 輸出和由 `id`、bbox、cursor、badge、stroke、font size 組成的 drawing-input hash。`pending`／`verified` 等 review status 不在 drawing input；改變父圖、bbox、id、cursor 或 badge 時，validator／正式 review 必須攔截舊 annotated artifact。獨立 review 的 `imageEvidence` 和 `reviewed_files` 也要列出並 hash 綁定這個自動產出的 annotation provenance。
 

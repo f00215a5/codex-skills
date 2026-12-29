@@ -3,7 +3,7 @@
 
 This is a read-only mechanical gate.  It verifies file/hash binding,
 capture-state/calibration metadata and bbox geometry for raw, redacted and
-annotated PNGs.  It does not inspect image pixels, OCR or control semantics;
+annotated PNGs.  Optional marker pixel checks cannot establish OCR or control semantics;
 those remain direct image review and independent review responsibilities.
 """
 
@@ -725,6 +725,12 @@ def validate_manifest(
         if isinstance(candidate_font_size, int) and not isinstance(candidate_font_size, bool) and candidate_font_size > 0:
             annotation_font_size = candidate_font_size
     if verify_annotation_output and "redacted" in files and "annotated" in files:
+        if require_coordinate_provenance and raw.get("annotations") and not (
+            isinstance(annotation_provenance_for_pixels, Mapping)
+            and annotation_provenance_for_pixels.get("drawingInputSha256")
+            and annotation_provenance_for_pixels.get("drawingInputs")
+        ):
+            findings.append(_finding("annotation_drawing_provenance_required", role="annotationProvenance"))
         output_check = _verify_annotation_output(
             files["annotated"],
             files["redacted"],

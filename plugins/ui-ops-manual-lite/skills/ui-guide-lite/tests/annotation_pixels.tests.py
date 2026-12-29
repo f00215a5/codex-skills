@@ -59,6 +59,18 @@ class AnnotationPixelsTests(unittest.TestCase):
                 {"frame", "badge", "cursor"},
             )
 
+    def test_document_navy_cannot_replace_a_red_frame(self) -> None:
+        with self.workspace() as directory:
+            parent = Path(directory) / "redacted.png"
+            output = Path(directory) / "navy.png"
+            image = Image.new("RGB", (240, 160), "white")
+            image.save(parent)
+            ImageDraw.Draw(image).rectangle([70, 60, 170, 102], outline=(23, 63, 112), width=3)
+            image.save(output)
+            check = annotation_pixels.verify_annotation_output(output, parent, self.manifest(cursor=False))
+            self.assertEqual(check["status"], "fail")
+            self.assertIn("annotation_color_navy", check["reason_codes"])
+
     def test_wrong_teal_frame_is_rejected_inside_marker_region(self) -> None:
         with self.workspace() as directory:
             root = Path(directory)
@@ -400,6 +412,19 @@ class AnnotationPixelsTests(unittest.TestCase):
                 "reads_expected_annotation_marker_pixels_only_no_ocr_or_semantic_review",
                 report["limitations"],
             )
+
+
+class DrawingInputTests(unittest.TestCase):
+    def test_whole_pixel_float_uses_the_drawing_tools_digest(self):
+        import evidence
+        box = {"x": 253.0, "y": 477.374718, "width": 253.0, "height": 39.5}
+        manifest = {"annotations": [{"id": "1", "bbox": box}]}
+        digest = annotation_pixels.annotation_input_sha256(manifest)
+        box["x"] = 253
+        box["width"] = 253
+        self.assertEqual(digest, evidence.annotation_input_sha256(manifest))
+        box["x"] = 254
+        self.assertNotEqual(digest, annotation_pixels.annotation_input_sha256(manifest))
 
 
 if __name__ == "__main__":
