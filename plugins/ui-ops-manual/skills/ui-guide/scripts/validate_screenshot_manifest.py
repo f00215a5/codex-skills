@@ -3,7 +3,7 @@
 
 The validator is intentionally small and read-only.  It checks the file
 binding, PNG dimensions, hashes, coordinate geometry, and review-state fields
-that a builder must provide for one screenshot.  It does not inspect pixels,
+that a builder must provide for one screenshot.  Optional marker pixel checks cannot interpret
 OCR, captions, or the UI, so a successful report is not a redaction or
 annotation review.
 """
@@ -493,7 +493,7 @@ def validate_manifest(
             findings.append(_finding("capture_state_sha256_mismatch", role="captureState"))
 
     if require_coordinate_provenance:
-        if capture_kind not in {"viewport-sequence"}:
+        if capture_kind not in {"viewport-sequence", "detail"}:
             findings.append(_finding("coordinate_capture_kind_unsupported", role="captureKind"))
         if not isinstance(state, Mapping) or not isinstance(state.get("coordinateTransform"), Mapping):
             findings.append(_finding("coordinate_transform_missing", role="captureState"))
@@ -636,6 +636,12 @@ def validate_manifest(
         findings.append(_finding("annotation_provenance_invalid", role="annotationProvenance"))
     annotation_stroke, annotation_font_size = _annotation_draw_options(annotation_provenance)
     if verify_annotation_output and "redacted" in file_paths and "annotated" in file_paths:
+        if require_coordinate_provenance and raw.get("annotations") and not (
+            isinstance(annotation_provenance, Mapping)
+            and annotation_provenance.get("drawingInputSha256")
+            and annotation_provenance.get("drawingInputs")
+        ):
+            findings.append(_finding("annotation_drawing_provenance_required", role="annotationProvenance"))
         output_check = _verify_annotation_output(
             file_paths["annotated"],
             file_paths["redacted"],

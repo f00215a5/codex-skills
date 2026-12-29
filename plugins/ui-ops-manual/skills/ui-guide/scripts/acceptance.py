@@ -94,6 +94,21 @@ def validate_acceptance(
     """
 
     base_dir = Path(review_path).expanduser().resolve().parent
+    reviewed_keys = {_normal_path(reviewed) for reviewed in reviewed_paths}
+    # Atomic checks often point to the same final DOCX or screenshot.
+    # Scope the cache to this validation and invalidate on file changes.
+    fingerprints = {}
+
+    def current_digest(path):
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        key = (path, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+        if key not in fingerprints:
+            fingerprints[key] = _sha256(path)
+        return fingerprints[key]
+
     result: dict[str, Any] = {
         "status": "not_applicable",
         "schema_version": SCHEMA_VERSION,
@@ -247,7 +262,6 @@ def validate_acceptance(
             path_key = _normal_path(path_value)
             artifact_status = "pass"
             final_docx = _resolve(base_dir, docx_path) if docx_path is not None else None
-            reviewed_keys = {_normal_path(reviewed) for reviewed in reviewed_paths}
             if path_key not in reviewed_keys and path != final_docx:
                 reasons.append("acceptance_actual_artifact_unbound")
                 artifact_status = "blocked"
@@ -262,7 +276,7 @@ def validate_acceptance(
             if not _valid_hash(declared_hash):
                 reasons.append("acceptance_actual_artifact_hash_invalid")
                 artifact_status = "blocked"
-            elif path is not None and path.is_file() and _sha256(path) != str(declared_hash).strip().lower():
+            elif path is not None and path.is_file() and current_digest(path) != str(declared_hash).strip().lower():
                 reasons.append("acceptance_actual_artifact_hash_mismatch")
                 artifact_status = "blocked"
             if not isinstance(scope, str) or not scope.strip():

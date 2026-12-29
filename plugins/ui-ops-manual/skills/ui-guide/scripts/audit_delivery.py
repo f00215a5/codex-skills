@@ -6,7 +6,7 @@ does not read document text or image pixels, so it cannot prove redaction,
 OCR, annotation meaning, or visual correctness.  Its optional image-evidence
 allowlist compares embedded media bytes with a versioned post-freeze list; it
 does not prove image semantics.  Its opt-in default-layout gate reads only the
-first update-record header tokens and never reports their text.  A zero exit
+table headers for the update record and never reports their text.  A zero exit
 code means that the audit report was written; callers use
 ``mechanical_status`` and ``independent_review.status`` for delivery decisions.
 """
@@ -353,7 +353,7 @@ def _default_layout_table(root: ET.Element) -> ET.Element | None:
 
 
 def _default_layout_header_audit(root: ET.Element) -> tuple[str, list[str]]:
-    """Check only the default update-record header, without returning text."""
+    """Check the first update-record header and reject duplicate version tables, without returning text."""
 
     table = _default_layout_table(root)
     if table is None:
@@ -368,6 +368,17 @@ def _default_layout_header_audit(root: ET.Element) -> tuple[str, list[str]]:
     required = ("版本", "日期", "更新內容")
     if any(token not in value for token, value in zip(required, normalized)):
         return "fail", ["update_record_header_missing"]
+    # Keep the opt-in check structural. Never print cell text in findings.
+    # A one-cell layout wrapper can contain the first real header.
+    for other in _descendants(_child(root, "body"), "tbl"):
+        if other is table:
+            continue
+        first = _children(other, "tr")
+        if not first:
+            continue
+        labels = tuple(re.sub(r"\s+", "", _cell_text(cell)) for cell in _children(first[0], "tc"))
+        if labels in (required, ("文件版本", "日期", "本次修訂摘要")):
+            return "fail", ["update_record_table_duplicate"]
     return "pass", []
 
 
@@ -821,6 +832,15 @@ def _independent_review(
         if declared_hash:
             result["sha256"] = declared_hash
         reviewed_results.append(result)
+    render_error = None
+    if require_acceptance or "render_receipt" in review:
+        try:
+            from render_receipt import review_error
+        except ImportError:
+            from .render_receipt import review_error
+        render_error = review_error(review, review_path.parent if review_path else docx.parent, docx, reviewed_files)
+        if render_error:
+            reasons.append(render_error)
     if not page_count:
         reasons.append("page_evidence_missing")
     if not support_count:
@@ -887,6 +907,7 @@ def _independent_review(
         or artifact_status != "match"
         or not identities_distinct
         or any(status != "pass" for status in file_statuses)
+        or render_error is not None
         or not page_count
         or not support_count
         or (media_count and not image_count)
@@ -949,7 +970,7 @@ def audit_docx(
     }
     if require_default_layout:
         report["limitations"].remove("document_text_semantics_not_inspected")
-        report["limitations"].append("document_text_only_checked_for_default_update_header_tokens")
+        report["limitations"].append("default_layout_checks_update_table_headers_only")
     mechanical_status = "failed" if docx_sha256 is None else "pass"
     findings: list[dict[str, Any]] = []
     media_hashes: set[str] = set()
@@ -1165,7 +1186,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--require-default-layout",
         action="store_true",
-        help="Require the first default-layout update-record table header",
+        help="Require a single update-record table at the start of the default layout",
     )
     parser.add_argument(
         "--require-acceptance",

@@ -83,7 +83,7 @@ except ImportError:  # pragma: no cover - package import fallback
         is_text,
     )
 
-RED = ANNOTATION_RED  # kept distinct from the teal brand so it reads as an alert
+RED = ANNOTATION_RED  # independent of the document palette
 PREVIEW_STATUSES = {"proposed", "pending", "manual-adjusted"}
 APPROVED_STATUSES = {"approved", "verified", "checked"}
 KNOWN_STATUSES = PREVIEW_STATUSES | APPROVED_STATUSES | {"blocked"}
@@ -424,7 +424,7 @@ def draw_cursor(draw: ImageDraw.ImageDraw, cursor: dict[str, Any], target: dict[
 
 
 def draw_annotations(
-    manifest: dict[str, Any], image_path: Path, output_path: Path, stroke: int, font_size: int
+    manifest: dict[str, Any], image_path: Path, output_path: Path, stroke: int, font_size: int, *, defer_pixels: bool = False
 ) -> dict[str, Any]:
     if file_alias(output_path, image_path):
         raise ValueError("annotation output must not overwrite the parent image")
@@ -439,16 +439,17 @@ def draw_annotations(
         raise ValueError(f"annotation render failed: {error.code}") from error
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path, format="PNG")
-    pixel_report = verify_annotation_output(
-        output_path,
-        image_path,
-        manifest,
-        stroke=stroke,
-        font_size=font_size,
-    )
-    if pixel_report["status"] != "pass":
-        codes = ", ".join(pixel_report.get("reason_codes", [])) or "annotation_pixel_check_failed"
-        raise ValueError(f"annotation pixel verification failed: {codes}")
+    if not defer_pixels:
+        pixel_report = verify_annotation_output(
+            output_path,
+            image_path,
+            manifest,
+            stroke=stroke,
+            font_size=font_size,
+        )
+        if pixel_report["status"] != "pass":
+            codes = ", ".join(pixel_report.get("reason_codes", [])) or "annotation_pixel_check_failed"
+            raise ValueError(f"annotation pixel verification failed: {codes}")
     print(f"ANNOTATED_IMAGE={output_path}")
     parent_hash = file_sha256(image_path)
     output_hash = file_sha256(output_path)
@@ -510,6 +511,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     draw.add_argument("--output", required=True, type=Path)
     draw.add_argument("--stroke", type=int, default=3, help="Red box stroke width in px.")
     draw.add_argument("--font-size", type=int, default=26, help="Badge font size in px.")
+    draw.add_argument("--defer-pixels", action="store_true", help="Preview only. Require provenance and verify pixels at manifest freeze.")
     draw.add_argument("--provenance-output", type=Path, help="Tool-generated parent/input/output provenance JSON.")
     draw.add_argument(
         "--require-approved",
@@ -631,7 +633,12 @@ def main(argv: list[str]) -> int:
                     raise ValueError("provenance output must be different from annotated image output")
                 if provenance_path.exists():
                     raise ValueError("provenance output already exists; choose a new immutable output path")
-            provenance = draw_annotations(manifest, image_path, output_path, args.stroke, args.font_size)
+            if args.defer_pixels and (provenance_path is None or args.require_approved):
+                raise ValueError("Deferral is only for preview with --provenance-output")
+            provenance = draw_annotations(manifest, image_path, output_path, args.stroke, args.font_size,
+                                          defer_pixels=args.defer_pixels)
+            if args.defer_pixels:
+                provenance["pixelCheckAtDraw"] = "deferred_to_manifest"
             if provenance_path is not None:
                 provenance_path.parent.mkdir(parents=True, exist_ok=True)
                 provenance_path.write_text(

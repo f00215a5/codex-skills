@@ -14,12 +14,12 @@
 
 代表圖校準、小批次 gate、finding ledger 與資產失效規則見 [incremental-qa-workflow.md](incremental-qa-workflow.md)；本規格仍定義每張圖的完整性與缺件判定。
 
-完成範圍及 CJK renderer 預檢後，選一張包含實際操作目標、頁面上下文及需隱碼資料的代表性頁面，完成以下實測；沒有敏感資料時記錄該事實，不捏造遮蔽項目：
+確認範圍並選定字型與版型後，選一張包含實際操作目標、頁面上下文及需隱碼資料的代表性頁面，完成以下實測；沒有敏感資料時記錄該事實，不捏造遮蔽項目：
 
 1. 以當前工具支援且政策允許的方式取得完整實機截圖，確認本機來源檔可讀、尺寸正確。若 CUA 契約回傳 `Uint8Array`，在同一 Node runtime 以 `fs/promises.writeFile` 寫入受限 QA 路徑；先查實際契約，不猜測 API，也不以生成 UI 代替截圖。
 2. 依 screenshot-redaction-policy 精準隱碼並扁平化，保留完整畫面。
 3. 在同一張完整圖加入操作紅框與編號，直接檢視原圖、隱碼圖及標註圖，確認位置與文字。
-4. 為這張圖各自建立 manifest，執行 [screenshot-manifest.md](screenshot-manifest.md) 的 `validate_screenshot_manifest.py` 命令；再以已選定 renderer 嵌入暫存 DOCX 並實際檢視，確認讀者在成品縮放下仍能辨識完整頁面、操作位置與圖說。必要 detail 只能補充同一狀態主圖，不能取代主圖。
+4. 為這張圖各自建立 manifest，執行 [screenshot-manifest.md](screenshot-manifest.md) 的 `validate_screenshot_manifest.py` 命令；再依 [代表頁校準](cjk-render-preflight.md) 嵌入校樣並實際檢視，確認讀者在成品縮放下仍能辨識完整頁面、操作位置與圖說。必要 detail 只能補充同一狀態主圖，不能取代主圖。
 
 這張圖只證明處理流程可用，不能代表其他功能也已完成。流程未跑通前先解決失敗點，勿大量生成缺圖文件後才處理截圖。
 
@@ -46,13 +46,13 @@
 
 每次重試應針對新證據修正，不無限重跑同一失敗命令。不為取證自行修改業務資料或放寬隱碼、權限與 renderer 政策。確實需要額外權限、測試資料或外部協助時，說明已嘗試方式、具體阻礙及最小需要的協助；用可用且契約允許的提問工具取得必要輸入，繼續不受阻礙的工作。不得只回覆「無法隱碼」便交付無圖文件。
 
-若瀏覽器／Word 工作在受限沙箱中出現 access denied，依 [render-and-annotation-qa.md](render-and-annotation-qa.md) 的分類，先在可寫入工作區重試；Word 的沙箱拒絕不是自動改用 fallback 的理由，必要時須在已授權的本機互動環境重試。這項限制不會減少已確認的截圖覆蓋要求。
+瀏覽器受限時，依授權範圍在可用環境重試。Word 權限遭拒時，依 [渲染政策](safe-word-render-policy.md) 轉用允許的備援或停止，同一任務不反覆要求授權。截圖覆蓋要求維持不變。
 
 ## 覆蓋清單與完成條件
 
 在 QA 工作區保存與已確認功能清單逐項對應的覆蓋表（Markdown 或 JSON 均可）：功能 ID、章節、必要操作／狀態、完整頁面圖片、補充局部圖、標註 manifest、最終文件位置、隱碼／標註／渲染／審核狀態及缺件原因。圖片 manifest 同時標示 `captureKind`（`full-page`、`viewport-sequence` 或 `detail`）、所屬功能與狀態；`detail` 必須指向其完整主圖。連續 viewport 記錄順序與捲動位置。
 
-進入建置前，覆蓋表中的每個欄位、表頭、必填標記與可見選項都要能回指目前 capture 的 `captureState.id` 和 manifest `source`；`captureState` 要核對當下可見視窗、載入完成／資料狀態與目標控制項，未開啟的視窗或表單不得以名稱代稱；只列出實際看見的項目。用途按該畫面具體記錄，不能用整表相同的泛用句代替；必填狀態未能由證據確認時寫「待確認」，不能填「否」。每張 annotated 圖的圖說編號在該圖內須唯一，並與目前 manifest 的 annotation id 一一對齊。
+進入建置前，覆蓋表中的每個欄位、表頭、必填標記與可見選項都要能回指目前 capture 的 `captureState.id` 和 manifest `source`；`captureState` 要核對當下可見視窗、載入完成／資料狀態與目標控制項，未開啟的視窗或表單不得以名稱代稱；只列出實際看見的項目。用途按該畫面具體記錄，不能用整表相同的泛用句代替；必填狀態未能由證據確認時只在 QA 盤點記為「待確認」，不能填「否」。每張 annotated 圖的圖說編號在該圖內須唯一，並與目前 manifest 的 annotation id 一一對齊。
 
 manifest 的 `pending` 是預覽／待人工檢視狀態；validator 可回報 `geometry_status: "pass"`，但 `manifest_status` 不得為 `pass`。builder 必須逐張檢視並更新狀態，獨立 reviewer 仍依交付規範直接檢查完整證據。
 
