@@ -12,10 +12,20 @@ import sys
 import xml.etree.ElementTree as ET
 import zlib
 
+# Python -I removes the script directory from the import path.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import preferences
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 COLORS = ("paper", "ink", "muted", "accent", "tint", "rule")
-STATUS = {"success": ("✓", "通過"), "waiting": ("…", "等待"), "warning": ("!", "注意"),
+CLOCK = ('<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" '
+         'aria-hidden="true"><circle cx="12" cy="12" r="10"/>'
+         '<path d="M12 5.5V12l4.5 3" stroke-linecap="round"/></svg>')
+STATUS = {"success": ("✓", "通過"), "waiting": (CLOCK, "等待"), "warning": ("!", "注意"),
           "error": ("×", "受阻"), "info": ("i", "提示")}
+ROLE_COLORS = ("signal", "cover_paper", "art_accent", "active_fill", "active_ink", "active_line",
+               *(f"{name}_{part}" for name in STATUS for part in ("ink", "fill")))
 FONTS = {"sans": '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif',
          "serif": '"Songti TC","Noto Serif TC","PMingLiU",serif'}
 
@@ -247,15 +257,45 @@ def flow_parts(flow):
     return visible
 
 
-def check_slide(page, folder):
+LAYOUTS = ("standard", "split", "diagonal", "auto")
+
+
+def layout_request(page, default=None, override=None):
+    """Resolve intent without overwriting the author's input or inferring the age of a deck."""
+    if page.get("cover"):
+        return "standard", "cover"
+    if override is not None:
+        return override, "override"
+    if "layout" in page:
+        return page["layout"], "page"
+    if default is not None:
+        return default, "deck"
+    return "legacy", "legacy"
+
+
+def check_slide(page, folder, default=None):
     words(page, "title", "lead", "visual", "say", "cue")
     for key in ("operate", "wait"):
         number(page.get(key), key)
-    modes = [k for k in ("flow", "steps", "choices", "columns", "image") if k in page]
-    require(len(modes) == 1, "請選用 flow、steps、choices、columns 或 image 其中一種")
+    modes = [k for k in ("cover", "flow", "steps", "choices", "columns", "image") if k in page]
+    require(len(modes) == 1, "請選用 cover、flow、steps、choices、columns 或 image 其中一種")
     mode = modes[0]
+    require(page.get("layout", "standard") in LAYOUTS, "layout 只接受 standard、split、diagonal 或 auto")
+    require(mode != "cover" or page.get("layout", "standard") == "standard", "封面請使用預設編排")
+    layout, _ = layout_request(page, default)
     require(mode == "image" or not {"zoom", "image_role"}.intersection(page),
             "zoom 與 image_role 僅適用於圖片頁")
+    if "clear_corner" in page:
+        require(type(page["clear_corner"]) is bool, "clear_corner 請使用布林值")
+        if page["clear_corner"]:
+            require(mode == "image" and layout in ("diagonal", "auto")
+                    and page.get("image_role") in ("illustration", "diagram")
+                    and str(page.get("image", "")).lower().endswith(".svg")
+                    and page.get("zoom") is False,
+                    "clear_corner 只適用於關閉放大的對角 SVG 插圖或圖解")
+    if mode == "cover":
+        require(page["cover"] is True, "封面請設 cover 為 true")
+        return None
     if mode == "flow":
         flow_parts(page["flow"])
         return None
@@ -291,6 +331,8 @@ def check_slide(page, folder):
 
 def check(data, folder):
     words(data, "title", "label")
+    if "layout_default" in data:
+        require(data["layout_default"] in LAYOUTS, "layout_default 只接受 standard、split、diagonal 或 auto")
     require(type(data.get("example")) is bool, "example 需註明是否為示例")
     if "minutes" in data:
         require(number(data["minutes"], "minutes") > 0, "時長需大於零")
@@ -299,7 +341,7 @@ def check(data, folder):
     for i, page in enumerate(listing(data.get("slides"), "slides"), 1):
         try:
             require(isinstance(page, dict), "每頁需為物件")
-            image = check_slide(page, folder)
+            image = check_slide(page, folder, data.get("layout_default"))
             if image:
                 images[i] = image
         except ValueError as exc:
@@ -341,17 +383,16 @@ def density(page):
         total += max(count(item["label"], item["action"], item["result"]) for item in items)
         if len(items) > 4:
             notes.append("選項超過四個，檢查是否可分組")
-    else:
+    elif "image" in page:
         notes.append("另查圖中文字與放大效果")
     if total > 120:
         notes.append("資訊較多，先移除重複說明或移至講稿")
     return total, notes
 
 
-def style_options(path, selected):
+def style_config(path=None):
     config = load(ASSETS / "themes.json")
     themes = config["themes"]
-    light_states, dark_states = themes["paper"], themes["night"]
     typography = config["typography"]
     if path:
         custom = load(path)
@@ -362,8 +403,25 @@ def style_options(path, selected):
         typography.update(ratios)
         for key, values in custom.get("themes", {}).items():
             require(isinstance(values, dict), "主題需為物件")
-            themes[key] = {**themes.get(key, {}), **values}
+            merged = themes.get(key, {}).copy()
+            # A legacy single-colour override must still reach its dependent surfaces.
+            for role in STATUS:
+                if role in values:
+                    merged.pop(role + "_ink", None)
+                    merged.pop(role + "_fill", None)
+            if "paper" in values:
+                merged.pop("cover_paper", None)
+            if "accent" in values:
+                for name in ("art_accent", "active_ink", "active_line", "active_fill"):
+                    merged.pop(name, None)
+            themes[key] = {**merged, **values}
         config.update({k: custom[k] for k in ("default",) if k in custom})
+    return config
+
+
+def style_options(path, selected):
+    config = style_config(path)
+    themes, typography = config["themes"], config["typography"]
     selected = selected or config["default"]
     require(isinstance(selected, str) and selected in themes, "找不到指定主題")
     ranges = {"title": (6, 7), "outcome": (4.5, 5.5), "body": (3.3, 3.8),
@@ -375,24 +433,37 @@ def style_options(path, selected):
     for key, theme in themes.items():
         require(re.fullmatch("[a-z][a-z0-9-]*", key), "主題 ID 請用小寫英文、數字與連字號")
         words(theme, "label", "font", *COLORS)
-        require(set(theme) <= {"label", "font", "scale", *COLORS, *STATUS}, "主題屬性有誤")
+        require(set(theme) <= {"label", "font", "scale", "motif", "body_font", "body_weight",
+                               *COLORS, *STATUS, *ROLE_COLORS}, "主題屬性有誤")
+        face, weight = theme.get("body_font", "system"), theme.get("body_weight", 400)
+        require(face in ("noto", "system") and type(weight) is int and 300 <= weight <= 700,
+                "body_font 需為 noto 或 system，body_weight 需為 300 至 700 的整數")
+        motif = theme.get("motif", "plain")
+        require(motif in ("folio", "grove", "pulse", "poster", "plain"), "封面圖形設定有誤")
         require(theme["font"] in FONTS and .85 <= number(theme.get("scale", 1), "scale") <= 1.25,
                 "字型或字級比例有誤")
         if "scale" in theme:
             print("舊版 scale 已停用，請用 typography 統一設定各主題的字級。", file=sys.stderr)
-        colors = {k: theme[k] for k in (*COLORS, *STATUS) if k in theme}
+        colors = {k: theme[k] for k in (*COLORS, *STATUS, *ROLE_COLORS) if k in theme}
         require(all(isinstance(v, str) and re.fullmatch("#[0-9a-fA-F]{6}", v) for v in colors.values()),
                 "色碼須用 #RRGGBB")
         # Legacy custom themes have no state palette. Choose a light/dark baseline by background.
         rgb = bytes.fromhex(theme["paper"][1:])
         light = sum(c*w for c, w in zip(rgb, (.213, .715, .072))) >= 128
-        palette = light_states if light else dark_states
+        palette = themes["paper" if light else "night"]
         props = [f"--{k}:{colors[k]}" for k in COLORS]
+        props.append("--signal:" + colors.get("signal", colors["accent"]))
+        props.append("--cover-paper:" + colors.get("cover_paper", colors["paper"]))
+        props.append("--art-accent:" + colors.get("art_accent", colors["accent"]))
+        props.append(f"--body-weight:{weight}")
+        props.extend("--" + k.replace("_", "-") + ":" + colors[k] for k in ROLE_COLORS
+                     if k in colors and k not in ("signal", "cover_paper", "art_accent"))
         props.extend(f"--{k}:{colors.get(k, palette[k])}" for k in STATUS)
         props.append(f'--heading:{FONTS[theme["font"]]}')
         css.append(f'html[data-theme="{key}"]' + "{" + ";".join(props) + "}")
         flag = " selected" if key == selected else ""
-        options.append(f'<option value="{key}"{flag}>{e(theme["label"])}</option>')
+        tone = "light" if light else "dark"
+        options.append(f'<option value="{key}" data-motif="{motif}" data-face="{face}" data-tone="{tone}"{flag}>{e(theme["label"])}</option>')
     return selected, "\n".join(css), "".join(options)
 
 
@@ -427,7 +498,7 @@ def flow_html(flow):
                 symbol, label = STATUS[status]
                 attr = f' data-status="{status}"'
                 badge = f'<em><b aria-hidden="true">{symbol}</b> {label}</em>'
-            end = "" if stop else f'<em class="single-end">→ {e(flow["end"])}</em>'
+            end = "" if stop else f'<em class="single-end">{e(flow["end"])}</em>'
             detail = e(it.get("detail", ""))
             note = f'<span class="print-note">{detail}</span>' if detail else ""
             captions.append(f'<span{attr}{"" if j==0 else " hidden"}>{detail}</span>')
@@ -436,7 +507,7 @@ def flow_html(flow):
                        f'<strong>{e(it["label"])}</strong><span>{e(it["action"])}</span>{badge}{end}</button>'
                        f'{note}</div>')
         out.append(f'<div class="finish">{e(flow["end"])}</div></div>')
-        if any("detail" in it for it in items):
+        if any(it.get("detail", "").strip() for it in items):
             out.append('<figcaption aria-live="polite">' + ''.join(captions) + '</figcaption>')
     else:
         roles = list(dict.fromkeys(it["role"] for it in items)) if kind=="lanes" else []
@@ -468,6 +539,8 @@ def panel(page, image):
             svg = ET.fromstring(image)
             width, height = (float(svg.get(k)) for k in ("width", "height"))
             frame = f'class="picture vector" style="--ratio:{width / height:.10f}"'
+            if page.get("clear_corner"):
+                frame += " data-clear-corner"
             mime = "svg+xml"
         else:
             width, height = struct.unpack_from(">II", image, 16)
@@ -497,7 +570,7 @@ def panel(page, image):
     controls, outcomes = [], []
     for j, opt in enumerate(page["choices"]):
         state = "true" if j == 0 else "false"
-        controls.append(f'<button aria-pressed="{state}">{e(opt["label"])}</button>')
+        controls.append(f'<button aria-pressed="{state}"><span>{e(opt["label"])}</span></button>')
         outcomes.append(f'<article{"" if j == 0 else " hidden"}>'
                         f'<span class="state">{e(opt["label"])}</span>'
                         f'<h3>{e(opt["action"])}</h3><p>{e(opt["result"])}</p></article>')
@@ -506,17 +579,81 @@ def panel(page, image):
             f'<div class="outcome" aria-live="polite">{"".join(outcomes)}</div></div>')
 
 
-def audience_html(data, images, config, theme):
+def layout_candidate(page):
+    """Classify by structure, never by a particular title, theme or business domain."""
+    if page.get("cover"):
+        return "cover", "cover"
+    if "image" in page:
+        if page.get("image_role") == "screenshot":
+            return "standard", "screenshot"
+        if page.get("image_role") in ("diagram", "illustration"):
+            return "diagonal", "figure"
+        return "standard", "unclassified-image"
+    if "flow" in page:
+        flow = page["flow"]
+        kind, count = flow["kind"], len(flow["items"])
+        if (kind == "decision" and count <= 4) or (kind == "linear" and count <= 3):
+            return "split", kind
+        return "standard", "wide-flow"
+    if "choices" in page and len(page["choices"]) <= 4:
+        return "split", "options"
+    if "steps" in page and len(page["steps"]) <= 3:
+        return "split", "steps"
+    # Tables already organize the comparison. A supporting table can opt into split.
+    return "standard", "comparison"
+
+
+def layout_advice(slides, default=None, override=None, first=1):
+    """Report unset pages separately from a deliberate uniform layout."""
+    candidates, omitted, notes = [], [], []
+    all_wide = True
+    for i, p in enumerate(slides, first):
+        if p.get("cover"):
+            continue
+        candidate, _ = layout_candidate(p)
+        request, source = layout_request(p, default, override)
+        if source == "legacy":
+            omitted.append(str(i))
+        if request not in ("standard", "legacy"):
+            all_wide = False
+        if candidate != "standard":
+            candidates.append(str(i))
+    if omitted:
+        notes.append("第 " + "、".join(omitted) + ' 頁未設定版型，沿用全寬。新稿可在最外層加上 "layout_default": "auto"。')
+    if all_wide and candidates:
+        notes.append("目前均為全寬。可比較第 " + "、".join(candidates) + " 頁的其他構圖，保留全寬亦可。")
+    return "\n".join(notes)
+
+
+def audience_html(data, images, config, theme, mode="projection", size=125, *, override=None):
+    require(override is None or override in LAYOUTS, "本次指定的版型不支援")
+    require(mode in preferences.MODE_VALUES and type(size) is int and size in preferences.SIZE_VALUES,
+            "啟動模式或閱讀字級不支援")
     selected, css, options = style_options(config, theme)
     sections, index = [], []
     for i, page in enumerate(data["slides"], 1):
-        title = e(page["title"])
+        title = e(page["title"].replace("\n", ""))
         index.append(f'<option value="{i}">{i:02}　{title}</option>')
-        sections.append(f'<section aria-label="第 {i} 頁"{"" if i == 1 else " hidden"}>'
-                        f'<h2 tabindex="-1">{title}</h2><p class="lead">{e(page["lead"])}</p>'
-                        f'{panel(page, images.get(i))}</section>')
+        heading = f'<h2 tabindex="-1">{e(page["title"])}</h2><p class="lead">{e(page["lead"])}</p>'
+        requested, source = layout_request(page, data.get("layout_default"), override)
+        candidate, basis = layout_candidate(page)
+        if page.get("cover"):
+            art = (ASSETS / "covers.html").read_text(encoding="utf-8")
+            body = f'<div class="cover"><div>{heading}</div>{art}</div>'
+        else:
+            content = panel(page, images.get(i))
+            layout = candidate if requested == "auto" else requested
+            if layout in ("split", "diagonal"):
+                body = (f'<div class="{layout}"><div class="intro">{heading}</div>'
+                        f'<div class="subject">{content}</div></div>')
+            else:
+                body = heading + content
+        sections.append(f'<section aria-label="第 {i} 頁" data-request="{requested}" '
+                        f'data-candidate="{candidate}" data-basis="{basis}" data-source="{source}"'
+                        f'{"" if i == 1 else " hidden"}>{body}</section>')
     css += "\n" + (ASSETS / "flows.css").read_text(encoding="utf-8")
     parts = dict(TITLE=e(data["title"]), LABEL=e(data["label"]), THEME=selected, CSS=css,
+                 MODE=mode, SIZE=str(size), STYLES=(ASSETS / "styles.css").read_text(encoding="utf-8"),
                  OPTIONS=options, COUNT=str(len(index)), INDEX="".join(index), PAGES="\n".join(sections),
                  EXAMPLE='<span class="example">虛構示例</span>' if data["example"] else "")
     template = (ASSETS / "deck.html").read_text(encoding="utf-8")
@@ -533,6 +670,8 @@ def audience_md(data, images):
     lines = ["# " + md(data["title"]), "", md(data["label"]) + (" · 虛構示例" if data["example"] else "")]
     for i, p in enumerate(data["slides"], 1):
         lines.extend(["", f'## {i}. {md(p["title"])}', "", md(p["lead"]), ""])
+        if p.get("cover"):
+            continue
         if "flow" in p:
             f = p["flow"]
             if f["kind"] == "decision":
@@ -600,18 +739,39 @@ def rehearsal(data):
     return "\n".join([title, "", summary, "", "依字數估計，實際時間以彩排為準。"] + lines) + "\n", summary
 
 
+def initial_display(args, state=None):
+    if state is None:
+        state = (preferences.DEFAULT_PREFERENCES if args.no_profile
+                 else preferences.resolve(args.profile))
+    external = load(args.config) if args.config else {}
+    theme = args.theme or external.get("default", state["theme"])
+    require(isinstance(theme, str) and theme, "主題名稱不可空白")
+    return theme, args.mode or state["mode"], args.size or state["size"]
+
+
+def display_arguments(ap):
+    ap.add_argument("--theme")
+    ap.add_argument("--config", default=os.environ.get("SLIDES_GENERATE_CONFIG"))
+    profile = ap.add_mutually_exclusive_group()
+    profile.add_argument("--profile", type=Path, help="改讀指定的操作偏好")
+    profile.add_argument("--no-profile", action="store_true", help="本次不讀個人操作偏好")
+    ap.add_argument("--mode", choices=preferences.MODE_VALUES)
+    ap.add_argument("--size", type=int, choices=preferences.SIZE_VALUES, help="閱讀模式字級百分比")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("input", type=Path)
     ap.add_argument("--out", required=True, type=Path, help="請指定新的輸出目錄")
     ap.add_argument("--format", choices=("html", "md"), default="html")
-    ap.add_argument("--theme")
-    ap.add_argument("--config", default=os.environ.get("SLIDES_GENERATE_CONFIG"))
+    display_arguments(ap)
     ap.add_argument("--audience-only", action="store_true")
+    ap.add_argument("--layout", choices=LAYOUTS, help="僅限本次 HTML，覆蓋所有內頁的選版，封面除外")
     ap.add_argument("--preview", type=int, help="只試排指定頁，頁次從 1 開始")
     args = ap.parse_args()
     try:
         data = load(args.input)
+        require(args.format == "html" or args.layout is None, "--layout 僅適用於 HTML")
         if args.preview is not None:
             pages = listing(data.get("slides"), "slides")
             require(1 <= args.preview <= len(pages), "試排頁次超出範圍")
@@ -623,12 +783,15 @@ def main():
         script, summary = rehearsal(data)
         files = {} if args.audience_only else {"speaker.md": script}
         if args.format == "html":
-            files["index.html"] = audience_html(data, images, args.config, args.theme)
+            files["index.html"] = audience_html(data, images, args.config, *initial_display(args), override=args.layout)
+            advice = layout_advice(data["slides"], data.get("layout_default"), args.layout, args.preview or 1)
+            if advice:
+                print(advice, file=sys.stderr)
             for i, page in enumerate(data["slides"], 1):
                 characters, alerts = density(page)
                 print(f"第 {i} 頁最多約 {characters} 字", *alerts, sep="　")
         else:
-            require(not args.theme, "Markdown 不套用 HTML 主題")
+            require(not (args.theme or args.mode or args.size or args.profile), "Markdown 不套用 HTML 主題或操作偏好")
             files["slides.md"] = audience_md(data, images)
             files.update({f"page-{i:02}.{image_extension(b)}": b for i, b in images.items()})
         args.out.mkdir(parents=True, exist_ok=False)

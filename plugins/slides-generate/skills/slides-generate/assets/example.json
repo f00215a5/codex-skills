@@ -1,5 +1,6 @@
 {
   "title": "案件送出後，還能改嗎？",
+  "layout_default": "auto",
   "label": "功能會議",
   "example": true,
   "minutes": 3,
@@ -34,6 +35,7 @@
     },
     {
       "title": "結案後，兩筆金額怎麼看？",
+      "layout": "standard",
       "lead": "同一筆案件，原案記錄結案時的金額，更正申請列出要改成的金額。",
       "columns": [
         "查閱位置",

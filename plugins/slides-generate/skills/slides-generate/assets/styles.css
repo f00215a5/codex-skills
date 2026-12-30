@@ -1,0 +1,167 @@
+/* Cover artwork is separate from screenshots and all meaning-bearing diagrams. */
+.cover-art svg{display:block;width:100%;max-height:58dvh}
+.cover-art svg>g{display:none}
+[data-motif=folio] .folio,[data-motif=poster] .poster,[data-motif=grove] .grove,[data-motif=pulse] .pulse,[data-motif=plain] .plain{display:inline}
+.cover{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:3vw}
+.cover h2{font-size:calc(var(--title)*1.38*var(--factor));line-height:1.23;letter-spacing:.02em}
+.cover .lead{margin:.85em 0 0;color:var(--ink)}
+@media screen{
+ html[data-theme][data-cover=true]{--paper:var(--cover-paper)}
+ .cover-art{--accent:var(--art-accent)}
+ html[data-cover=false] section{font-weight:var(--body-weight)}
+ html[data-face=noto]{--noto:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+ html[data-face=noto][data-cover=false] section{font-family:var(--noto)}
+ html[data-face=noto][data-cover=false]:not([data-motif=pulse]) section{--heading:var(--noto)}
+ html[data-face=noto][data-cover=false] section :is(h2,h3,strong,b,th,.state){font-weight:680}
+ html[data-face=noto][data-motif=pulse] .cover .lead{font-family:var(--noto);font-weight:var(--body-weight)}
+ html:not([data-motif=plain]) .brand svg{color:var(--accent)}
+ html:not([data-motif=plain]) header{border-bottom:1px solid var(--muted)}
+ html:not([data-motif=plain]) .linear small{font-size:1.13em;font-variant-numeric:tabular-nums}
+ html:not([data-motif=plain]) .linear button{gap:.32em;padding:.78em .85em}
+ html:not([data-motif=plain]) .linear button[aria-pressed=true]{background:var(--accent);color:var(--paper);box-shadow:none}
+ html:is([data-motif=folio],[data-motif=pulse]) .linear button[aria-pressed=true]{
+  background:var(--active-fill,var(--tint));color:var(--active-ink,var(--ink));
+  border:2px solid var(--active-line,var(--accent));box-shadow:inset .27em 0 var(--active-line,var(--accent))
+ }
+ html:not([data-motif=plain]) .linear button[aria-pressed=true] :is(small,strong){color:inherit}
+ html:not([data-motif=plain]) .outcome{border-left:none;border-top:.18em solid var(--accent)}
+ html:not([data-motif=plain]) :is(.options button,.outcome .state){line-height:1.4}
+ html:not([data-motif=plain]) .options button{padding-inline:.62em}
+ html:not([data-motif=plain]) .options button[aria-pressed=true]{
+  color:var(--active-ink,var(--accent));
+  background:var(--active-fill,var(--tint));box-shadow:inset .23em 0 var(--active-line,var(--accent));
+  border-color:var(--active-line,var(--accent))
+ }
+ html:not([data-motif=plain]) .options button[aria-pressed=true]:before{
+  background:var(--active-line,var(--accent));border-color:var(--active-line,var(--accent));
+  box-shadow:inset 0 0 0 3px var(--active-fill,var(--tint))
+ }
+ html:not([data-motif=plain]) .outcome .state{display:block;font-size:calc(var(--base)*var(--factor)*1.16);font-weight:700;color:var(--active-ink,var(--accent))}
+ html:not([data-motif=plain]) .outcome h3{margin-block:.18em .27em}
+ .diagram button:hover:enabled,.options button:hover:enabled{text-decoration:none}
+ .diagram .route[data-status] button[aria-pressed=false]:hover:enabled{box-shadow:none;background:color-mix(in srgb,var(--state) 5%,var(--paper))}
+ html[data-motif=folio] .cover h2,html[data-motif=grove] .cover h2{letter-spacing:.01em}
+ html[data-motif=folio] :is(button,select),html[data-motif=poster] :is(button,select){border-radius:0}
+ html[data-motif=folio] th,html[data-motif=grove] th{border-top:2px solid var(--accent)}
+ html[data-motif=poster] h2{font-weight:900;letter-spacing:-.025em}
+ html[data-motif=poster] :is(.diagram:not(.decision) button,.outcome,th){border-width:2px}
+ html[data-motif=poster] .decision .route:not([data-status]) button{border-width:2px}
+ html[data-motif=poster] th{background:var(--ink);color:var(--paper)}
+ html[data-motif=grove] :is(h2,h3){line-height:1.35}
+ html[data-motif=grove] .outcome{border-radius:0 0 1.15em 0}
+ html[data-motif=pulse] .linear button,html[data-motif=pulse] .outcome{border-radius:0}
+ html[data-motif=pulse] .cover .lead{color:var(--muted)}
+ /* Keep the current action prominent while preserving status labels and symbols. */
+ html[data-tone=dark][data-cover=false] :is(header,footer){border-color:var(--rule);color:var(--muted)}
+ html[data-tone=dark] :is(header,footer) :is(button,select):not(:focus-visible):not(:hover):not([aria-pressed=true]):not(#next:enabled){
+  border-color:color-mix(in srgb,var(--muted) 52%,var(--paper));color:var(--muted)
+ }
+ html[data-tone=dark] .linear button[aria-pressed=false]:not(:hover){
+  border-color:color-mix(in srgb,var(--muted) 56%,var(--paper));color:var(--muted)
+ }
+ html[data-tone=dark] .linear button[aria-pressed=false] small{color:var(--muted)}
+ html[data-tone=dark] .diagram :is(.origin,.finish){background:color-mix(in srgb,var(--tint) 55%,var(--paper));color:var(--muted)}
+ html[data-tone=dark] .route[data-status] button[aria-pressed=false]:not(:hover){
+  border-color:color-mix(in srgb,var(--state) 62%,var(--paper));color:var(--muted)
+ }
+ html[data-tone=dark] .route[data-status] button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 4px var(--state)}
+ html[data-tone=dark] .route:has([aria-pressed=false]){--arrow:var(--muted)}
+ html[data-tone=dark] .route button[aria-pressed=false] em:not(.single-end){color:var(--state)}
+ html[data-tone=dark] .route button[aria-pressed=true] strong{color:var(--state-ink,var(--state,var(--ink)))}
+ html[data-tone=dark] .decision figcaption>span:not(:empty){background:transparent}
+ html[data-tone=dark] .outcome{background:color-mix(in srgb,var(--tint) 72%,var(--paper))}
+ html[data-tone=dark] .outcome p{color:var(--muted)}
+ html[data-tone=dark] .outcome h3{color:var(--ink)}
+ html[data-tone=dark] .diagram .connector{--arrow:var(--muted)}
+ html[data-tone=dark] .event:has([aria-pressed=true]) .connector{--arrow:var(--accent)}
+ html[data-tone=dark] .lead{font-weight:400}
+ html[data-tone=dark][data-cover=false] .diagram button strong{font-weight:600}
+ html[data-tone=dark] :is(.diagram,.options) button:focus-visible{outline:3px solid var(--ink)}
+ html[data-mode=reading] .cover h2{font-size:calc(var(--title)*min(1.38,var(--factor)))}
+}
+@media screen and (max-width:900px){
+ .cover{grid-template-columns:minmax(0,1fr)}
+ .cover-art svg{max-height:36vh}
+}
+@media print{
+ .cover-art{display:none}
+ .cover{display:block}
+ .cover h2{font-size:30pt}
+}
+
+/* Layout is a per-slide choice, independent of the active theme. */
+@media screen {
+ html[data-motif=pulse] section h2{font-family:var(--heading);font-weight:750;line-height:1.4}
+ html[data-motif=pulse] .cover-art svg{overflow:visible}
+ html[data-motif=pulse] .cover-art .pulse{transform:rotate(90deg) scale(.94);transform-origin:260px 220px;stroke-width:7.4px}
+ html[data-motif=pulse] .cover h2{color:var(--ink);text-wrap:pretty}
+ html[data-mode=projection] :is(.cover,.split .intro) :is(h2,.lead){white-space:pre-line}
+ html[data-motif=pulse] .cover h2::first-line{color:var(--accent)}
+ html[data-motif=pulse] .cover .lead{padding-top:.8em;border-top:1px solid var(--signal);max-width:26em}
+ html[data-motif=pulse] th{border-bottom:2px solid var(--accent)}
+ html[data-motif=pulse] .table tbody tr:last-child td{border-color:var(--accent)}
+ html[data-motif=pulse] .route[data-status] button[aria-pressed=true]{box-shadow:inset .23em 0 var(--active-line,var(--accent))}
+ html[data-motif=pulse] .diagram .route[data-status] button{border-width:1px;border-radius:0}
+ :is(.split,.diagonal) :is(.subject,.intro){min-width:0}
+}
+@media screen and (min-width:1150px) {
+ html[data-mode=projection][data-stack=false] .diagonal:not([data-natural]){
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start
+ }
+ html[data-mode=projection] .diagonal:not([data-natural]) .intro{
+  position:relative;z-index:1;white-space:pre-line
+ }
+ html[data-mode=projection] .diagonal:not([data-natural]) h2{
+  font-size:var(--title);line-height:1.18;text-wrap:balance
+ }
+ html[data-mode=projection] .diagonal:not([data-natural]) .lead{
+  font-size:.96em;line-height:1.42;margin:.22em 0 0;max-width:42em
+ }
+ html[data-mode=projection] .diagonal:not([data-natural]) .subject{
+  justify-self:end;align-self:end;width:var(--image-w);margin-top:var(--image-gap)
+ }
+ html[data-mode=projection] .diagonal:not([data-natural]) .picture{width:100%;margin:0}
+ html[data-mode=projection] .diagonal:not([data-natural]) .picture img{width:100%;max-height:none}
+
+ html[data-mode=projection][data-stack=false] .split{
+  display:grid;grid-template-columns:minmax(0,30fr) minmax(0,66fr);gap:4%;align-items:center
+ }
+ html[data-mode=projection][data-stack=false] .split .intro h2{
+  font-size:calc(var(--title)*.89);line-height:1.43;text-wrap:pretty
+ }
+ html[data-mode=projection][data-stack=false] section[data-request=auto] .split .intro h2{
+  text-wrap:balance
+ }
+ html[data-mode=projection][data-stack=false] .split .lead{font-size:.96em;line-height:1.65;margin:.98em 0 0}
+ html[data-mode=projection] .split .table{font-size:var(--data)}
+ html[data-mode=projection] .split .table :is(th,td){padding:.7em .65em}
+ html[data-mode=projection] .split td.num{font-size:1.14em;padding-block:.57em}
+ html[data-mode=projection] .split .linear .tracks{display:flex;flex-direction:column;gap:calc(.96em + var(--row-air,0px))}
+ html[data-mode=projection] .split .linear .event{min-height:0;padding:0}
+ html[data-mode=projection] .split .linear .event button{
+  display:grid;grid-template-columns:2.25em minmax(0,1fr) minmax(0,1.38fr);align-items:center;gap:.55em;
+  padding:calc(.64em + var(--row-pad,0px)) .7em;border-width:1px 0;border-radius:0;border-color:var(--rule)
+ }
+ html[data-mode=projection] .split .event button[aria-pressed=true]{border-color:var(--accent)}
+ html[data-mode=projection] .split .linear button span{font-size:.97em}
+ html[data-mode=projection] .split .linear .connector{
+  left:1.36em;top:100%;height:calc(.96em + var(--row-air,0px));width:.75em;clip-path:polygon(41% 0,59% 0,59% calc(100% - .4em),100% calc(100% - .4em),50% 100%,0 calc(100% - .4em),41% calc(100% - .4em));background:var(--arrow)
+ }
+ html[data-mode=projection] .split .linear .connector:before,html[data-mode=projection] .split .linear .connector:after{display:none}
+ html[data-mode=projection] .split .paths{display:flex;flex-direction:column;gap:var(--row-air,0px);padding-top:var(--row-air,0px)}
+ html[data-mode=projection] .split .route{margin:0;padding-left:1.35em}
+ html[data-mode=projection] .split .route:before{display:block;left:0;top:calc(1.03em + var(--row-pad,0px));bottom:auto;height:.74em;width:.91em;clip-path:var(--arrow-right)}
+ html[data-mode=projection] .split .route.pass:after,html[data-mode=projection] .split .finish{display:none}
+ html[data-mode=projection] .split .origin{text-align:left;padding:.38em 0 .5em;background:none;border-bottom:1px solid var(--rule);border-radius:0}
+ html[data-mode=projection] .split .route button{
+  display:grid;grid-template-columns:minmax(0,25fr) minmax(0,51fr) auto;align-items:center;
+  text-align:left;min-height:2.8em;border:0;border-bottom:1px solid var(--rule);border-radius:0;gap:.34em .55em;padding:calc(.54em + var(--row-pad,0px)) .62em
+ }
+ html[data-mode=projection] .split .route .single-end{display:block;grid-column:1/-1;grid-row:2;font-weight:500;color:var(--muted);border-top:1px solid var(--rule);padding-top:.26em}
+ html[data-mode=projection] .split .route[data-status] button[aria-pressed=true]{box-shadow:inset .23em 0 var(--active-line,var(--accent));border-bottom-color:var(--state)}
+ html[data-mode=projection] .split .decision figcaption>span:not(:empty){font-size:.94em}
+ html[data-mode=projection] .split .picture.vector{width:min(100%,calc(57dvh * var(--ratio)))}
+ html[data-mode=projection] .split .picture img{max-height:57dvh}
+ html[data-mode=projection] .split .branch{gap:3%;grid-template-columns:minmax(0,37fr) minmax(0,60fr)}
+ html[data-mode=projection] .split .outcome{padding:.9em}
+}
