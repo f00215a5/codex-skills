@@ -1,7 +1,7 @@
 """管理 slides-generate 的本機偏好設定。
 
-個人偏好只控制啟動主題、模式和閱讀倍率。舊檔的 preview 僅保留，
-不影響簡報。查詢不建立檔案，單次產製不儲存操作紀錄。
+個人偏好可記錄首次啟動、可用主題、左上圖示、模式和閱讀倍率。
+讀取舊偏好時轉成目前格式，略過已停用的 preview。查詢和單次產製不寫檔。
 
 命令列：
 
@@ -23,23 +23,27 @@ import sys
 import tempfile
 from typing import Any, Dict, Mapping, Optional, Union
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import config_versions as versions
 
 PathLike = Union[str, os.PathLike]
 
 PROFILE_FIELDS = ("version", "theme", "mode", "size")
-PREVIEW_VALUES = ("always", "skip", "ask")
+SETUP_FIELDS = ("first_run", "themes", "icon", "layout_default", "keep_selection", "keyboard", "progress")
 MODE_VALUES = ("projection", "reading")
 SIZE_VALUES = (100, 125, 150, 175, 200)
 THEME_ID = re.compile(r"[a-z][a-z0-9-]*\Z")
 
-# Keep the insertion order stable: the profile is intentionally a small,
-# reviewable document. Preserve optional legacy fields on explicit updates.
-DEFAULT_PREFERENCES: Dict[str, Any] = {
-    "version": 1,
+# Defaults describe a new user. Older saved profiles are returning users.
+DEFAULT_PREFERENCES: Dict[str, Any] = versions.stamp({
+    "settings_revision": versions.SETTINGS,
+    "first_run": True,
     "theme": "folio",
     "mode": "projection",
     "size": 125,
-}
+}, versions.PROFILE)
 
 
 def default_profile() -> Path:
@@ -47,7 +51,10 @@ def default_profile() -> Path:
 
     codex_home = os.environ.get("CODEX_HOME")
     root = Path(codex_home).expanduser() if codex_home else Path.home() / ".codex"
-    return root / "slides-generate" / "preferences.json"
+    folder = root / "slides-generate"
+    # Keep the existing profile location. Only the JSON version identifies its format.
+    full = folder / "preferences-v2.json"
+    return full if full.is_file() else folder / "preferences.json"
 
 
 def _profile_path(profile: Optional[PathLike]) -> Path:
@@ -71,7 +78,8 @@ def _reject_constant(value: str) -> None:
     raise ValueError(f"JSON 不接受 {value}")
 
 
-def _read_json(path: Path) -> Any:
+def read_json(path: Path) -> Any:
+    """嚴格讀取 UTF-8 JSON，拒絕重複欄位和非有限常數。"""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -98,8 +106,18 @@ def _validate(value: Any, *, source: str = "設定") -> Dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{source}最外層必須是 JSON 物件")
 
+    version = versions.read_version(value, versions.PROFILE, source, writer_since=2)
     actual = set(value)
-    expected = set(PROFILE_FIELDS) | {"preview"}
+    expected = set(PROFILE_FIELDS) | set(SETUP_FIELDS)
+    if version >= 2:
+        expected.add("plugin_version")
+    else:
+        expected.add("preview")
+    if version >= 3:
+        expected.add("settings_revision")
+        revision = value.get("settings_revision")
+        if type(revision) is not int or not 1 <= revision <= versions.SETTINGS:
+            raise ValueError(f"{source}的 settings_revision 不支援，請檢查設定或更新外掛")
     missing = [field for field in PROFILE_FIELDS if field not in actual]
     extra = sorted(actual - expected)
     if missing or extra:
@@ -108,15 +126,7 @@ def _validate(value: Any, *, source: str = "設定") -> Dict[str, Any]:
             detail.append("缺少 " + "、".join(missing))
         if extra:
             detail.append("不支援 " + "、".join(str(field) for field in extra))
-        raise ValueError(f"{source}需有 version、theme、mode、size，僅另接受舊欄位 preview（{'；'.join(detail)}）")
-
-    version = value["version"]
-    if type(version) is not int or version != 1:
-        raise ValueError(f"{source}的 version 必須是整數 1")
-
-    preview = value.get("preview", "ask")
-    if not isinstance(preview, str) or preview not in PREVIEW_VALUES:
-        raise ValueError(f"{source}的 preview 必須是 always、skip 或 ask")
+        raise ValueError(f"{source}欄位有誤（{'、'.join(detail)}）")
 
     theme = value["theme"]
     if not isinstance(theme, str) or not THEME_ID.fullmatch(theme):
@@ -131,11 +141,36 @@ def _validate(value: Any, *, source: str = "設定") -> Dict[str, Any]:
         allowed = "、".join(str(number) for number in SIZE_VALUES)
         raise ValueError(f"{source}的 size 必須是 {allowed} 其中之一")
 
-    return {field: value[field] for field in (*PROFILE_FIELDS, "preview") if field in value}
+    for key in ("first_run", "keyboard", "progress", "keep_selection"):
+        if key in value and type(value[key]) is not bool:
+            raise ValueError(f"{source}的 {key} 需使用 true 或 false")
+    if "themes" in value:
+        keys = value["themes"]
+        if (not isinstance(keys, list) or not keys or
+                not all(isinstance(k, str) and THEME_ID.fullmatch(k) for k in keys)
+                or len(set(keys)) != len(keys) or theme not in keys):
+            raise ValueError("請選一個或多個不同的主題，並包含開啟時的主題")
+    if value.get("layout_default","auto") not in ("auto","standard"):
+        raise ValueError("預設版面需為 auto 或 standard")
+    if "icon" in value:
+        from branding import validate_icon
+        validate_icon(value["icon"])
+    result = {key: value[key] for key in (*PROFILE_FIELDS[1:], *SETUP_FIELDS) if key in value}
+    if version < versions.PROFILE:
+        # v1 was used for both 0.3 and extended trials. v2 already knew
+        # the 0.4 choices, even if optional fields were intentionally omitted.
+        complete = all(k in value for k in SETUP_FIELDS if k != "first_run")
+        result["settings_revision"] = 2 if version >= 2 or complete else 1
+        return versions.stamp(result, versions.PROFILE)
+    return dict(version=version, plugin_version=value["plugin_version"],
+                settings_revision=value["settings_revision"], **result)
 
 
 def _load_profile(path: Path) -> Dict[str, Any]:
-    return _validate(_read_json(path), source="設定檔")
+    state = _validate(read_json(path), source="設定檔")
+    # Existing profiles predate the introduction and remain valid returning users.
+    state.setdefault("first_run", False)
+    return state
 
 
 def resolve(profile: Optional[PathLike] = None) -> Dict[str, Any]:
@@ -157,6 +192,16 @@ def show(profile: Optional[PathLike] = None) -> Dict[str, Any]:
 
     path = _profile_path(profile)
     return {"recorded": path.exists(), "settings": resolve(path)}
+
+
+def acknowledge(profile, state):
+    """Remember an explicit 'use defaults' choice without filling optional settings."""
+    path = _profile_path(profile)
+    if state["first_run"] or not path.is_file() or _load_profile(path) != state:
+        raise ValueError("設定已變更，請重新檢查可用選項。")
+    updated = versions.stamp(dict(state, settings_revision=versions.SETTINGS), versions.PROFILE)
+    _validate(updated)
+    _atomic_write(path, updated, replace=True)
 
 
 def _sync_parent(path: Path) -> None:
@@ -233,6 +278,7 @@ def save(
     profile: Optional[PathLike] = None,
     *,
     replace: bool = False,
+    playback: bool = False,
 ) -> Dict[str, Any]:
     """從來源 JSON 儲存設定；只有明確呼叫此函式才會寫檔。
 
@@ -242,7 +288,16 @@ def save(
     """
 
     source_path = Path(source).expanduser()
-    settings = _validate(_read_json(source_path), source="來源設定")
+    if playback:
+        from build import load_playback
+        source_data = load_playback(source_path)
+        if source_data["first_run"]:
+            raise ValueError("請先套用設定並重新匯出，再儲存為個人偏好")
+        settings = _validate(versions.stamp(dict(source_data, settings_revision=versions.SETTINGS),
+                                            versions.PROFILE), source="播放設定")
+    else:
+        source_data = _validate(read_json(source_path), source="來源設定")
+        settings = versions.stamp(source_data, versions.PROFILE)
     target = _profile_path(profile)
 
     if target.exists():
@@ -253,9 +308,14 @@ def save(
         if not replace:
             raise FileExistsError("設定檔已存在，預設不覆寫；如確定要變更，請加上 --replace")
 
-        if "preview" in prior:
-            settings.setdefault("preview", prior["preview"])
+        for key in SETUP_FIELDS:
+            if key in prior:
+                settings.setdefault(key, prior[key])
+        if not playback:
+            settings["settings_revision"] = max(prior["settings_revision"], settings["settings_revision"])
+        _validate(settings)
 
+    settings.setdefault("first_run", False)
     _atomic_write(target, settings, replace=replace)
     return dict(settings)
 
@@ -295,7 +355,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--profile",
         metavar="FILE",
-        help="設定檔路徑；省略時使用 CODEX_HOME/slides-generate/preferences.json",
+        help="設定檔路徑。預設優先使用 CODEX_HOME/slides-generate/ 下已有的 preferences-v2.json",
     )
     commands = parser.add_subparsers(dest="command", title="命令")
 
@@ -303,6 +363,7 @@ def _parser() -> argparse.ArgumentParser:
 
     save_parser = commands.add_parser("save", help="從嚴格 JSON 儲存設定")
     save_parser.add_argument("--from", dest="source", required=True, metavar="FILE", help="來源 JSON")
+    save_parser.add_argument("--playback", action="store_true", help="經同意後將試播設定存為個人偏好")
     save_parser.add_argument(
         "--replace", action="store_true", help="明確要求變更時才覆寫既有設定"
     )
@@ -324,7 +385,7 @@ def main(argv: Optional[list] = None) -> int:
         if args.command == "show":
             print(json.dumps(show(args.profile), ensure_ascii=False))
         elif args.command == "save":
-            settings = save(args.source, args.profile, replace=args.replace)
+            settings = save(args.source, args.profile, replace=args.replace, playback=args.playback)
             print(json.dumps({"saved": True, "settings": settings}, ensure_ascii=False))
         else:
             reset(args.profile, confirm=args.confirm)

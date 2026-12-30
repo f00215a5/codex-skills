@@ -5,6 +5,7 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
+const {auditCorners}=require('./contrast.cjs');
 
 async function measure({theme,reading}) {
   const doc=document.documentElement, by=id=>document.getElementById(id);
@@ -24,6 +25,16 @@ async function measure({theme,reading}) {
   for (const [i,s] of [...document.querySelectorAll('main > section')].entries()){
     select('jump',i+1);
     await settle();
+    const illustration=s.querySelector('figure[data-art]');
+    if(illustration){
+      const img=illustration.querySelector('img');
+      await img.decode();
+      await settle();
+      const expected=[...illustration.querySelectorAll('source')].find(source=>
+        source.dataset.themes.split(' ').includes(theme));
+      if(img.currentSrc!==(expected?.srcset||img.src))
+        issues.push([theme,reading,i+1,'wrong artwork']);
+    }
     const buttons=[...s.querySelectorAll('button[aria-pressed]')].filter(seen);
     const {request,source,candidate,basis,layout,reason}=s.dataset;
     const split=s.querySelector('.split');
@@ -31,7 +42,10 @@ async function measure({theme,reading}) {
     const grid=node=>node&&getComputedStyle(node).display==='grid';
     const actual=s.querySelector('.cover')?'cover':grid(split)?'split':grid(diag)&&!diag.hasAttribute('data-natural')?'diagonal':'standard';
     if(layout && (actual!==layout || !reason))issues.push([theme,reading,i+1,'layout record',layout,actual]);
-    layouts.push({page:i+1,request,source,candidate,basis,actual,reason});
+    const art=illustration?.querySelector('img');
+    layouts.push({page:i+1,request,source,candidate,basis,actual,reason,...(art?{
+      artwork:art.currentSrc===art.src?'base':'variant',imageWidth:Math.round(art.getBoundingClientRect().width)
+    }:{})});
     if(diag){
       const compact=reading || innerWidth<1150;
       const intro=diag.querySelector('.intro').getBoundingClientRect();
@@ -40,7 +54,7 @@ async function measure({theme,reading}) {
       const enabled=!compact&&!diag.hasAttribute('data-natural');
       if(subject.top+1<intro.bottom){
         const marked=diag.querySelector('.picture.vector[data-clear-corner]');
-        if(!enabled||!marked||!image||!clearCorner(diag,image,Math.ceil(parseFloat(getComputedStyle(diag).fontSize)*.64)))
+        if(!enabled||!marked||!image)
           issues.push([theme,reading,i+1,'overlap']);
       }
       if(enabled && image){
@@ -92,15 +106,24 @@ async function run(){
       p.on('pageerror',err=>issues.push(err.message));
       p.on('request',r=>{if(/^https?:/.test(r.url()))issues.push('remote resource')});
       await p.goto(pathToFileURL(resolve(file)).href);
+      if(await p.isVisible("#setup")){
+        await p.click("#scope input[value=multi]");
+        for(const box of await p.locator("#theme-choices input").all())await box.check();
+        await p.click("#apply");
+      }
       const themes=await p.locator('#theme option').evaluateAll(a=>a.map(e=>e.value));
       assert(themes.length && await p.locator('main > section').count(),'No slides or themes');
       let checks=0,shift=0;
-      const views=[],warnings=[];
+      const views=[],warnings=[],contrast=[];
       for(const [width,height] of [[1280,720],[1366,768],[1920,1080]]){
         await p.setViewportSize({width,height});
         for(const theme of themes){
           for(const reading of width===1280?[0,125,200]:[0]){
             const r=await p.evaluate(measure,{theme,reading});
+            for(const result of await auditCorners(p)){
+              contrast.push({theme,width,reading,...result});
+              for(const issue of result.issues)issues.push([file,width,theme,reading,result.page,issue]);
+            }
             if(detailed && !reading){
               views.push({theme,width,height,pages:r.layouts});
               const others=r.layouts.filter(o=>['split','diagonal'].includes(o.candidate));
@@ -114,7 +137,7 @@ async function run(){
           }
         }
       }
-      console.log(JSON.stringify({file,checks,shift,chrome:browser.version(),...(detailed?{views,warnings}:{})}));
+      console.log(JSON.stringify({file,checks,shift,contrastChecks:contrast.length,chrome:browser.version(),...(detailed?{views,warnings,contrast}:{})}));
       await p.close();
     }
     assert(!issues.length,JSON.stringify(issues.slice(0,10)));

@@ -74,6 +74,8 @@ figure img{display:block;margin:auto;width:auto;height:auto;max-width:100%;max-h
 .picture{width:fit-content;max-width:100%;position:relative;margin:auto}
 .picture.vector{width:min(100%,calc(47vh * var(--ratio)))}
 .picture.vector img{width:100%}
+.picture picture{display:block}
+@media screen{.picture[data-art],#original{background-color:var(--art-panel,transparent)}}
 .zoom{display:block;margin:.3em auto 0;min-height:0;padding:0 .5em;border:0;color:var(--accent);font-size:calc(var(--note)*var(--factor))}
 .picture:has(.zoom:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
 .zoom:before{content:"";position:absolute;inset:0;cursor:zoom-in}
@@ -162,7 +164,7 @@ footer{position:relative;border-top:2px solid var(--rule)}
 <div id="deck">
 <header>
  <div class="brand">
-  <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 25V7h10m16 0v18H19M8 16h15m-6-6 6 6-6 6"/></svg>
+  @@ICON@@
   <span>@@LABEL@@</span>@@EXAMPLE@@
  </div>
  <div class="tools">
@@ -175,8 +177,9 @@ footer{position:relative;border-top:2px solid var(--rule)}
    <button id="larger" aria-label="放大字級" title="放大字級">放大</button>
    <button id="reset" title="還原為 100%">還原</button>
   </div>
-  <label><span>主題</span><select id="theme">@@OPTIONS@@</select></label>
+  <label id="theme-switch"@@THEMEHIDDEN@@><span>播放主題</span><select id="theme">@@OPTIONS@@</select></label>
   <button id="full">全螢幕</button>
+  @@CONTROLS@@
  </div>
 </header>
 <div id="notice" role="status"></div>
@@ -184,6 +187,7 @@ footer{position:relative;border-top:2px solid var(--rule)}
 <footer>
  <div id="progress"></div>
  <label><span>目錄</span><select id="jump">@@INDEX@@</select></label>
+ @@TRIAL@@
  <nav class="nav" aria-label="簡報換頁">
   <button id="prev" title="上一頁 (←)">上一頁</button>
   <span id="counter" role="status">1 / @@COUNT@@</span>
@@ -195,20 +199,43 @@ footer{position:relative;border-top:2px solid var(--rule)}
  <button id="close" type="button" aria-label="關閉放大畫面" title="關閉放大畫面 (Esc)" autofocus>×</button>
  <div id="original" tabindex="0" role="region" aria-label="原圖，可捲動查看"></div>
 </dialog>
+@@SETTINGS@@
 <script>
 "use strict";
 const el = id => document.getElementById(id);
 const root = document.documentElement;
 const pages = Array.from(document.querySelectorAll("main section"));
 const scales = [100,125,150,175,200];
+const behavior = @@BEHAVIOR@@;
+el("progress").hidden = !behavior.progress;
 const initialRatio = window.devicePixelRatio || 1;
 let page = 1, reading = root.dataset.mode === "reading", scale = scales.indexOf(Number(root.dataset.readerSize));
-// Only a reviewed, opt-in vector with actual transparent pixels can share a row.
-// Measure painted text lines instead of assuming the entire heading is blank.
+// Canvas only sees the source image. Reject any additional paint or geometry
+// we cannot verify before sharing the intro's space with a transparent SVG.
+function unpaintedFrame(box,img){
+  const subject=box.querySelector(".subject");
+  if(!subject || !subject.contains(img))return false;
+  for(let node=img;node!==box;node=node.parentElement){
+    const css=getComputedStyle(node);
+    if(css.backgroundColor!=="rgba(0, 0, 0, 0)" || css.backgroundImage!=="none" ||
+       css.boxShadow!=="none" || css.filter!=="none" || css.backdropFilter!=="none" ||
+       css.transform!=="none" || css.mixBlendMode!=="normal" || css.opacity!=="1" ||
+       css.outlineStyle!=="none" || css.borderImageSource!=="none" ||
+       ["Top","Right","Bottom","Left"].some(side=>
+         parseFloat(css["border"+side+"Width"]) || parseFloat(css["padding"+side])))return false;
+    for(const pseudo of ["::before","::after"]){
+      const layer=getComputedStyle(node,pseudo);
+      if(layer.display!=="none" && !["none","normal"].includes(layer.content))return false;
+    }
+    if(node!==img && [...node.children].filter(child=>child.tagName!=="SOURCE").length!==1)return false;
+  }
+  return true;
+}
 function clearCorner(box, img, gutter){
   const bounds=img.getBoundingClientRect();
   if(!img.complete || !img.naturalWidth || !bounds.width || !bounds.height)return false;
   try{
+    if(!unpaintedFrame(box,img))return false;
     const canvas=document.createElement("canvas");
     canvas.width=Math.ceil(bounds.width);
     canvas.height=Math.ceil(bounds.height);
@@ -367,6 +394,9 @@ el("reset").onclick = () => {scale=0;updateMode()};
 window.addEventListener("resize",fitTable);
 function go(i, focus = true) {
   if (!Number.isInteger(i) || i < 1 || i > pages.length) return;
+  if (page !== i && !behavior.keep_selection) {
+    pages[i-1].querySelector(".diagram button,.options button")?.click();
+  }
   page = i;
   pages.forEach((s,j) => s.hidden = j !== i-1);
   root.dataset.cover = String(!!pages[i-1].querySelector(".cover"));
@@ -392,7 +422,23 @@ function updateTheme() {
   root.dataset.motif = el("theme").selectedOptions[0].dataset.motif;
   root.dataset.face = el("theme").selectedOptions[0].dataset.face;
   root.dataset.tone = el("theme").selectedOptions[0].dataset.tone;
+  selectArtwork(matchMedia("print").matches);
 }
+function selectArtwork(printing){
+  for(const frame of document.querySelectorAll("figure[data-art]")){
+    const key=root.dataset.theme;
+    const panels=JSON.parse(frame.dataset.art);
+    frame.style.setProperty("--art-panel",Object.prototype.hasOwnProperty.call(panels,key)?panels[key]:"transparent");
+    for(const source of frame.querySelectorAll("source[data-themes]")){
+      const match=!printing && source.dataset.themes.split(" ").includes(key);
+      const media=match?"screen":"not all";
+      if(source.media!==media)source.media=media;
+    }
+  }
+}
+window.addEventListener("beforeprint",()=>selectArtwork(true));
+window.addEventListener("afterprint",()=>{selectArtwork(false);arrangePage()});
+matchMedia("print").addEventListener("change",e=>{selectArtwork(e.matches);arrangePage()});
 el("theme").onchange = () => {updateTheme();arrangePage()};
 document.fonts.ready.then(arrangePage);
 document.fonts.addEventListener("loadingdone",arrangePage);
@@ -408,7 +454,8 @@ document.onfullscreenchange = () => {
   el("full").textContent = document.fullscreenElement ? "離開全螢幕" : "全螢幕";
 };
 document.addEventListener("keydown", e => {
-  if (el("detail").open || e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === "SELECT") return;
+  if (!behavior.keyboard || document.querySelector("dialog[open]") || e.altKey || e.ctrlKey || e.metaKey ||
+      e.target.closest("select,input,textarea,[contenteditable]")) return;
   const dest = {ArrowLeft:page-1,ArrowRight:page+1,Home:1,End:pages.length}[e.key];
   if (dest !== undefined) {e.preventDefault();go(dest);}
 });
@@ -454,20 +501,22 @@ if (bitmaps.length) {
 function fitImage(img) {
   const width = img.getBoundingClientRect().width;
   if (!width || dialog.open) return;
-  const button = img.nextElementSibling;
+  const button = img.closest("figure").querySelector(".zoom");
   const focused = button === document.activeElement;
   button.hidden = img.naturalWidth < width * 1.25;
   if (button.hidden && focused) pages[page-1].querySelector("h2").focus({preventScroll:true});
 }
 const fitImages = new ResizeObserver(entries => entries.forEach(entry => fitImage(entry.target)));
 document.querySelectorAll(".zoom").forEach(button => {
-  const img = button.previousElementSibling;
+  const img = button.closest("figure").querySelector("img");
   if (button.hasAttribute("data-auto")) {
     if (img.complete) fitImages.observe(img);
     else img.addEventListener("load", () => fitImages.observe(img), {once:true});
   }
   button.onclick = () => {
     const copy = img.cloneNode();
+    copy.src=img.currentSrc||img.src;
+    original.style.setProperty("--art-panel",img.closest("figure").style.getPropertyValue("--art-panel")||"transparent");
     if (img.closest(".vector")) {
       copy.style.width = Math.max(img.naturalWidth, img.clientWidth * 2) + "px";
       copy.style.height = "auto";
@@ -490,11 +539,12 @@ dialog.onclose = () => {
   if (dialog.open) return;
   original.replaceChildren();
   const button = pages[page-1].querySelector(".zoom[data-auto]");
-  if (button) fitImage(button.previousElementSibling);
+  if (button) fitImage(button.closest("figure").querySelector("img"));
 };
 updateTheme();
 updateMode();
 go(1,false);
+@@STUDIO@@
 </script>
 </body>
 </html>
