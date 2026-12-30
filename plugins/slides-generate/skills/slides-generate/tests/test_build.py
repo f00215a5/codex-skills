@@ -130,6 +130,27 @@ class BuildTest(unittest.TestCase):
         (self.home / page["image"]).write_text(svg, encoding="utf8")
         return page, svg
 
+    def test_transparent_corner_is_opt_in(self):
+        page, _ = self.vector_page()
+        page.update(layout="diagonal", zoom=False)
+        for enabled in (False, True):
+            page["clear_corner"] = enabled
+            pictures = build.check(self.deck, self.home)
+            self.assertEqual(" data-clear-corner" in build.panel(page, pictures[1]), enabled)
+
+    def test_transparent_corner_rejects_unsafe_inputs(self):
+        page, _ = self.vector_page()
+        page.update(layout="diagonal", zoom=False, clear_corner=True)
+        for patch in (dict(zoom=True), dict(layout="split"), dict(image_role="screenshot"),
+                      dict(image="x.png"), dict(clear_corner="yes"), dict(image_role="auto")):
+            with self.subTest(patch=patch), self.assertRaisesRegex(ValueError, "clear_corner"):
+                build.check_slide(dict(page, **patch), self.home)
+
+    def test_transparent_corner_needs_a_picture(self):
+        page = dict(self.deck["slides"][0], layout="diagonal", clear_corner=True)
+        with self.assertRaisesRegex(ValueError, "clear_corner"):
+            build.check_slide(page, self.home)
+
     def test_vector_html_and_markdown(self):
         page, _ = self.vector_page()
         checked = build.check(self.deck, self.home)

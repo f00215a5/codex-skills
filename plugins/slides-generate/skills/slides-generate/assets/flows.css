@@ -1,5 +1,9 @@
 /* Arrows occupy reserved gutters. The track height is also the connector's coordinate unit. */
-.diagram{font-size:calc(var(--data)*var(--factor));line-height:1.42;--gap:1.65em;--stroke:2px;--arrow:var(--muted);--pad:.48em}
+:root{
+ --arrow-right:polygon(0 41%,61% 41%,61% 0,100% 50%,61% 100%,61% 59%,0 59%);
+ --arrow-down:polygon(41% 0,59% 0,59% 62%,100% 62%,50% 100%,0 62%,41% 62%)
+}
+.diagram{font-size:calc(var(--data)*var(--factor));line-height:1.42;--gap:1.65em;--stroke:.135em;--arrow:var(--muted);--pad:.48em}
 .diagram button{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:.24em;line-height:1.38;padding:.62em .68em;min-width:0;overflow-wrap:anywhere}
 .diagram button>*{max-width:100%}
 .diagram button[aria-pressed=true]{border-color:var(--accent);background:var(--tint);box-shadow:inset .22em 0 var(--accent)}
@@ -16,7 +20,7 @@
 .connector{position:absolute;left:100%;width:var(--gap);height:100%;top:50%;pointer-events:none;background:linear-gradient(var(--arrow),var(--arrow)) left top / 52% var(--stroke) no-repeat}
 .connector:before,.connector:after{content:"";position:absolute}
 .connector:before{left:50%;top:calc(100% * var(--y));height:calc(100% * var(--h) + var(--stroke));width:var(--stroke);background:var(--arrow)}
-.connector:after{left:50%;width:50%;height:.68em;top:calc(100% * var(--d) - .34em + 1px);background:var(--arrow);clip-path:polygon(0 43%,64% 43%,64% 6%,100% 50%,64% 94%,64% 57%,0 57%)}
+.connector:after{left:50%;width:50%;height:.75em;top:calc(100% * var(--d) - .375em + var(--stroke)/2);background:var(--arrow);clip-path:var(--arrow-right)}
 .lanes .tracks{grid-template-columns:minmax(4em,13%) repeat(var(--n),minmax(0,1fr));grid-template-rows:repeat(var(--rows),1fr);--pad:.34em}
 .rail{grid-column:1/-1;display:flex;align-items:center;border-top:1px solid var(--rule)}
 .rail:last-of-type{border-bottom:1px solid var(--rule)}
@@ -33,25 +37,29 @@
 .route.stop em{border-top:1px solid currentColor;margin-top:.08em}
 .diagram .single-end,.print-note{display:none}
 .finish{grid-column:1/span var(--pass);margin-top:1.15em}
-.route:before,.route.pass:after{content:"";position:absolute;left:calc(50% - .36em);height:1.15em;width:.72em;clip-path:polygon(43% 0,57% 0,57% 65%,100% 65%,50% 100%,0 65%,43% 65%);background:var(--arrow)}
+.route:before,.route.pass:after{content:"";position:absolute;left:calc(50% - .375em);height:1.15em;width:.75em;clip-path:var(--arrow-down);background:var(--arrow)}
+.single-end:before{content:"";display:inline-block;width:.94em;height:.75em;margin-right:.3em;background:currentColor;clip-path:var(--arrow-right)}
 .route:before{bottom:100%}
 .route.pass:after{top:100%}
 .route:has([aria-pressed=true]){--arrow:var(--accent)}
 /* Routing controls arrows. Status remains visible regardless of the selected branch. */
-[data-status=success]{--state:var(--success)}
-[data-status=waiting]{--state:var(--waiting)}
-[data-status=warning]{--state:var(--warning)}
-[data-status=error]{--state:var(--error)}
-[data-status=info]{--state:var(--info)}
+[data-status=success]{--state:var(--success);--state-fill:var(--success-fill);--state-ink:var(--success-ink)}
+[data-status=waiting]{--state:var(--waiting);--state-fill:var(--waiting-fill);--state-ink:var(--waiting-ink)}
+[data-status=warning]{--state:var(--warning);--state-fill:var(--warning-fill);--state-ink:var(--warning-ink)}
+[data-status=error]{--state:var(--error);--state-fill:var(--error-fill);--state-ink:var(--error-ink)}
+[data-status=info]{--state:var(--info);--state-fill:var(--info-fill);--state-ink:var(--info-ink)}
 .decision figcaption{padding:0;margin:0;border:0;background:none}
 .decision figcaption>span:not(:empty){display:block;margin-top:.65em;padding:.42em .65em;border-left:.22em solid var(--state,var(--accent));background:var(--tint)}
 .route[data-status]{--arrow:var(--state)}
-.route[data-status] button,.route[data-status] button[aria-pressed=true]{border-color:var(--state);border-top:.22em solid var(--state);box-shadow:none}
-.route[data-status] button[aria-pressed=true]{border-style:solid;box-shadow:inset 0 0 0 2px var(--state)}
-.route[data-status] button[aria-pressed=true],.decision figcaption>span[data-status]:not(:empty){background:color-mix(in srgb,var(--state) 8%,var(--paper))}
-.route[data-status] button[aria-pressed=true] strong,.route[data-status] em{color:var(--state)}
+.route[data-status] button,.route[data-status] button[aria-pressed=true]{border-color:var(--state);border-width:2px;border-top:.2em solid var(--state);box-shadow:none}
+.route[data-status] button[aria-pressed=true]{border-style:solid;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 5px var(--state)}
+.route[data-status] button[aria-pressed=true],.decision figcaption>span[data-status]:not(:empty){background:var(--state-fill,color-mix(in srgb,var(--state) 8%,var(--paper)))}
+.route[data-status] button[aria-pressed=true] strong,.route[data-status] em{color:var(--state-ink,var(--state))}
 .route[data-status] em{border:0;margin:0}
 .route[data-status] em b{display:inline-grid;place-items:center;min-width:1.25em;height:1.25em;border:1.5px solid;border-radius:50%;font:700 1em/1 Arial,sans-serif}
+.route[data-status=waiting] em:not(.single-end){display:flex;align-items:center;gap:.33em}
+.route[data-status=waiting] em b{border:none;min-width:1.14em;width:1.14em;height:1.14em}
+.route[data-status=waiting] em b svg{width:100%;height:100%}
 .route[data-status] button:focus-visible{outline-color:var(--ink)}
 .pair{display:grid;grid-template-columns:minmax(5em,19%) repeat(2,minmax(0,1fr));align-items:center;gap:1.2em;padding:.46em 0;border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums}
 .pair.headings{background:var(--tint);color:var(--accent)}
@@ -63,13 +71,20 @@
 .bar b{min-width:3.4em;max-width:65%;text-align:right}
 .pair .after{color:var(--accent)}
 @media screen{
+ /* Empty details contribute no box. All other notes share one auto-sized row. */
+ .decision figcaption{display:grid;grid-template-columns:minmax(0,1fr)}
+ .decision figcaption>span{grid-area:1/1;align-self:start;min-width:0;overflow-wrap:anywhere}
+ .decision figcaption>span[hidden]:not(:empty){display:block!important;visibility:hidden;pointer-events:none}
+ .decision em{font-size:calc(var(--data)*var(--factor)*.91)}
+ .decision .route button strong{font-size:1.08em}
+ .route[data-status] button[aria-pressed=true] strong{text-decoration-thickness:.085em}
  html[data-mode=reading] .diagram{--gap:1.25em}
  html:is([data-mode=reading],[data-stack=true]) .tracks{display:flex;flex-direction:column;gap:1.4em}
  html:is([data-mode=reading],[data-stack=true]) .rail{display:none}
  html:is([data-mode=reading],[data-stack=true]) .event{min-height:0;padding:0}
  html:is([data-mode=reading],[data-stack=true]) .event button{display:flex;align-items:baseline;flex-direction:row;justify-content:flex-start;gap:.7em;flex-wrap:wrap;padding:.5em .8em}
  html:is([data-mode=reading],[data-stack=true]) .actor{position:static;width:auto;height:auto;clip-path:none;color:var(--accent)}
- html:is([data-mode=reading],[data-stack=true]) .connector{left:1.15em;top:100%;height:1.4em;width:.7em;clip-path:polygon(43% 0,57% 0,57% 67%,100% 67%,50% 100%,0 67%,43% 67%);background:var(--accent)}
+ html:is([data-mode=reading],[data-stack=true]) .connector{left:1.15em;top:100%;height:1.4em;width:.75em;clip-path:var(--arrow-down);background:var(--accent)}
  html:is([data-mode=reading],[data-stack=true]) .connector:before,html:is([data-mode=reading],[data-stack=true]) .connector:after{display:none}
  html:is([data-mode=reading],[data-stack=true]) .paths{grid-template-columns:repeat(2,minmax(0,1fr))}
  html:is([data-mode=reading],[data-stack=true]) .finish,html:is([data-mode=reading],[data-stack=true]) .route.pass:after{display:none}
@@ -91,6 +106,7 @@
  .bar i{min-width:100%;height:.5em}
 }
 @media print{
+ .route[data-status] em{color:var(--ink)}
  html[data-theme]{--success:#116544;--waiting:#815000;--warning:#914400;--error:#AA2537;--info:#245D92}
  .route[data-status] button[aria-pressed=true]{box-shadow:none;background:var(--paper)}
  .route[data-status].stop button[aria-pressed=true]{border-style:solid dashed dashed}

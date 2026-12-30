@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant" data-theme="@@THEME@@" data-mode="projection" data-size="100">
+<html lang="zh-Hant" data-theme="@@THEME@@" data-mode="@@MODE@@" data-reader-size="@@SIZE@@" data-size="100">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -51,9 +51,11 @@ p,li span,th,td{text-wrap:pretty}
 .options button{position:relative;display:flex;align-items:center;gap:.62em;width:100%;text-align:left;border:0;border-top:1px solid var(--rule);border-radius:0;padding:.5em .2em .5em 0;flex:1;min-height:2.3em;font-size:1em}
 .options button:last-child{border-bottom:1px solid var(--rule)}
 .options button:before{content:"";width:.58em;height:.58em;flex:none;border:2px solid var(--muted);border-radius:50%}
-.options button[aria-pressed=true]{font-weight:bold;color:var(--accent)}
+.options button[aria-pressed=true]{color:var(--accent)}
 .options button[aria-pressed=true]:before{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--paper)}
-.options button[aria-pressed=true]:after{content:"→";margin-left:auto;line-height:1}
+.options button>span{min-width:0;overflow-wrap:anywhere}
+.options button:after{content:"";margin-left:auto;visibility:hidden;flex:none;width:.94em;height:.74em;background:currentColor;clip-path:var(--arrow-right)}
+.options button[aria-pressed=true]:after{visibility:visible}
 .outcome{background:var(--tint);padding:1.15em 1.35em;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;border-left:4px solid var(--accent)}
 .state{color:var(--accent);font-weight:bold;font-size:calc(var(--note)*var(--factor))}
 .outcome h3{margin:.3em 0 .37em;line-height:1.36;font-size:calc(var(--result)*var(--factor))}
@@ -86,6 +88,13 @@ footer{position:relative;border-top:2px solid var(--rule)}
 #counter{min-width:5em;text-align:center;font-variant-numeric:tabular-nums;word-spacing:.25em}
 #jump{width:min(40vw,36rem)}
 @media screen{
+ /* Keep the tallest result in the grid, even when the selected copy is short.
+    Visibility also excludes inactive text from interaction and the accessibility tree. */
+ .outcome>article{grid-area:1/1;align-self:start;min-width:0;overflow-wrap:anywhere}
+ .outcome>article[hidden]{display:block!important;visibility:hidden;pointer-events:none}
+ .options button{font-weight:600}
+ .options button[aria-pressed=true]>span{-webkit-text-stroke:.018em currentColor}
+ .linear button,.linear button[aria-pressed=true]{border-width:2px}
  html[data-mode=reading] main{align-items:start;width:min(100%,90rem);margin-inline:auto;padding-top:2rem}
  html[data-mode=reading] section{line-height:1.62}
  html[data-mode=reading] .branch{grid-template-columns:minmax(0,1fr);gap:1em}
@@ -145,6 +154,7 @@ footer{position:relative;border-top:2px solid var(--rule)}
  .picture.vector{width:min(100%,calc(108mm * var(--ratio)))}
  tr,li{break-inside:avoid}
 }
+@@STYLES@@
 </style>
 </head>
 <body>
@@ -192,12 +202,149 @@ const root = document.documentElement;
 const pages = Array.from(document.querySelectorAll("main section"));
 const scales = [100,125,150,175,200];
 const initialRatio = window.devicePixelRatio || 1;
-let page = 1, reading = false, scale = 1;
+let page = 1, reading = root.dataset.mode === "reading", scale = scales.indexOf(Number(root.dataset.readerSize));
+// Only a reviewed, opt-in vector with actual transparent pixels can share a row.
+// Measure painted text lines instead of assuming the entire heading is blank.
+function clearCorner(box, img, gutter){
+  const bounds=img.getBoundingClientRect();
+  if(!img.complete || !img.naturalWidth || !bounds.width || !bounds.height)return false;
+  try{
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.ceil(bounds.width);
+    canvas.height=Math.ceil(bounds.height);
+    const c=canvas.getContext("2d",{willReadFrequently:true});
+    c.drawImage(img,0,0,canvas.width,canvas.height);
+    const range=document.createRange();
+    for(const node of box.querySelectorAll("h2,.lead")){
+      range.selectNodeContents(node);
+      for(const r of range.getClientRects()){
+        const left=Math.max(0,Math.floor(r.left-bounds.left-gutter));
+        const top=Math.max(0,Math.floor(r.top-bounds.top-gutter));
+        const right=Math.min(canvas.width,Math.ceil(r.right-bounds.left+gutter));
+        const bottom=Math.min(canvas.height,Math.ceil(r.bottom-bounds.top+gutter));
+        if(right<=left || bottom<=top)continue;
+        const pixels=c.getImageData(left,top,right-left,bottom-top).data;
+        for(let k=3;k<pixels.length;k+=4)if(pixels[k])return false;
+      }
+    }
+    return true;
+  }catch{return false}
+}
+function fitDiagonal(box,available){
+  // Start from the real full-width rendering. Keep it if moving right would
+  // only shrink the image, if the image is not ready, or if content is dense.
+  box.dataset.natural="";
+  box.style.removeProperty("--image-w");
+  box.style.removeProperty("--image-gap");
+  const picture=box.querySelector(".picture"), img=picture?.querySelector("img");
+  if(!img)return "not-image";
+  if(!img.complete || !img.naturalWidth)return "image-pending";
+  if(available<=0)return "space";
+  const base=img.getBoundingClientRect().width;
+  const ratio=img.naturalWidth/img.naturalHeight;
+  const maxWidth=Math.min(box.clientWidth*.955,
+    picture.classList.contains("vector")?Infinity:img.naturalWidth/Math.max(1,devicePixelRatio));
+  const gap=Math.ceil(parseFloat(getComputedStyle(box).fontSize)*.64);
+  const button=picture.querySelector(".zoom");
+  // Reserve space even when an automatic zoom button has not appeared yet.
+  const reserve=button?Math.ceil(parseFloat(getComputedStyle(button).fontSize)*2.2):0;
+  if(!base || maxWidth<base*1.05)return "gain";
+  box.removeAttribute("data-natural");
+  const intro=box.querySelector(".intro");
+  const text= Math.ceil(intro.getBoundingClientRect().height);
+  const h=box.querySelector("h2");
+  const tall=h.getBoundingClientRect().height>parseFloat(getComputedStyle(h).lineHeight)*1.5;
+  const offsets=[gap];
+  if(!tall && picture.hasAttribute("data-clear-corner") && !button)offsets.unshift(-text+gap);
+  for(const offset of offsets){
+    const width=Math.floor(Math.min(maxWidth,(available-text-offset-reserve-2)*ratio));
+    if(width<base*1.05 || tall)continue;
+    box.style.setProperty("--image-w",width+"px");
+    box.style.setProperty("--image-gap",offset+"px");
+    const actual=img.getBoundingClientRect();
+    if(box.getBoundingClientRect().height>available || box.scrollWidth>box.clientWidth+1 ||
+       actual.width<base*1.05 || actual.bottom>box.getBoundingClientRect().bottom+1)continue;
+    if(offset<0 && !clearCorner(box,img,gap))continue;
+    return offset<0?"clear-corner":"enlarged";
+  }
+  box.dataset.natural="";
+  return tall?"title":"space";
+}
+document.querySelectorAll(".diagonal img").forEach(img=>{
+  img.addEventListener("load",()=>{if(img.closest("section")===pages[page-1])arrangePage()});
+});
+
+// Budget space for all labels and the longest caption, independent of selection.
+function spaceRows(box,available){
+  const diagram=box.querySelector(".decision,.linear");
+  if(!diagram)return;
+  const rows=diagram.querySelectorAll(".route,.event").length;
+  if(rows<2)return;
+  const free=available-diagram.getBoundingClientRect().height;
+  if(free<=0)return;
+  const unit=parseFloat(getComputedStyle(diagram).fontSize);
+  const gaps=diagram.classList.contains("decision")?rows:rows-1;
+  const air=Math.min(unit*1.36,free*.46/gaps);
+  const padding=Math.min(unit*.58,(free-air*gaps)*.38/rows);
+  box.style.setProperty("--row-air",air+"px");
+  box.style.setProperty("--row-pad",padding+"px");
+}
+
+// Reconsider the same candidate after a font, theme or viewport change.
+// A failed split keeps the very same controls, selection, focus and reading order.
+function arrangePage(){
+  const slide=pages[page-1], {request,candidate,basis}=slide.dataset;
+  const record=(layout,reason)=>{
+    slide.dataset.layout=layout;
+    slide.dataset.reason=reason;
+  };
+  if(candidate==="cover")return record("cover","cover");
+  const auto=request==="auto", target=auto?candidate:request;
+  if(target!=="split" && target!=="diagonal")
+    return record("standard",auto?basis:request==="legacy"?"legacy":"fixed");
+  const box=slide.firstElementChild;
+  box.className=target;
+  box.removeAttribute("data-natural");
+  box.style.removeProperty("--row-air");
+  box.style.removeProperty("--row-pad");
+  if(reading || innerWidth<1150 || !matchMedia("screen").matches){
+    box.dataset.natural="";
+    return record("standard",reading?"reading":"compact");
+  }
+  const main=el("main"), inset=getComputedStyle(main);
+  const available=Math.floor(innerHeight-main.getBoundingClientRect().top-scrollY-
+    el("deck").querySelector("footer").getBoundingClientRect().height-
+    parseFloat(inset.paddingTop)-parseFloat(inset.paddingBottom))-2;
+  if(target==="diagonal"){
+    const reason=fitDiagonal(box,available);
+    return record(box.hasAttribute("data-natural")?"standard":"diagonal",reason);
+  }
+  spaceRows(box,available);
+  if(auto){
+    const tooTall=(selector,lines)=>{
+      const text=box.querySelector(selector);
+      return text.getBoundingClientRect().height>parseFloat(getComputedStyle(text).lineHeight)*lines+1;
+    };
+    const overflow=box.getBoundingClientRect().height>available ||
+      [box,...box.querySelectorAll(".intro,.subject,.options button,td,th,button strong,.route button")]
+        .some(node=>node.scrollWidth>node.clientWidth+2 && node.clientWidth>0);
+    const reason=tooTall("h2",2)?"title":tooTall(".lead",4)?"lead":overflow?"space":"";
+    if(reason){
+      box.className="";
+      box.style.removeProperty("--row-air");
+      box.style.removeProperty("--row-pad");
+      return record("standard",reason);
+    }
+  }
+  record("split",auto?basis:"fixed");
+}
+
 function fitTable(){
   // Keep viewport-based typography from cancelling browser zoom.
   const zoom = Math.max(1, (window.devicePixelRatio || 1) / initialRatio);
   root.style.setProperty("--unit",Math.min(innerHeight / 100, innerWidth / 160) * zoom + "px");
-  root.dataset.stack = String(innerWidth < 960 || (reading && (scale >= 2 || innerWidth < 1200)));
+  root.dataset.stack = String(reading ? scale >= 2 || innerWidth < 1200 : innerWidth < 960);
+  arrangePage();
 }
 function updateMode(){
   const size = reading ? scales[scale] : 100;
@@ -222,11 +369,13 @@ function go(i, focus = true) {
   if (!Number.isInteger(i) || i < 1 || i > pages.length) return;
   page = i;
   pages.forEach((s,j) => s.hidden = j !== i-1);
+  root.dataset.cover = String(!!pages[i-1].querySelector(".cover"));
   el("counter").textContent = String(i).padStart(2,"0")+" / "+String(pages.length).padStart(2,"0");
   el("prev").disabled = i === 1;
   el("next").disabled = i === pages.length;
   el("jump").value = String(i);
   el("progress").style.width = 100*i/pages.length+"%";
+  arrangePage();
   if (focus) {
     pages[i-1].querySelector("h2").focus({preventScroll:true});
     window.scrollTo(0,0);
@@ -234,8 +383,19 @@ function go(i, focus = true) {
 }
 el("prev").onclick = () => go(page-1);
 el("next").onclick = () => go(page+1);
-el("jump").onchange = e => go(Number(e.target.value));
-el("theme").onchange = e => root.dataset.theme = e.target.value;
+el("jump").onchange = e => {
+  go(Number(e.target.value), e.isTrusted);
+  if(!e.isTrusted) window.scrollTo(0,0);
+};
+function updateTheme() {
+  root.dataset.theme = el("theme").value;
+  root.dataset.motif = el("theme").selectedOptions[0].dataset.motif;
+  root.dataset.face = el("theme").selectedOptions[0].dataset.face;
+  root.dataset.tone = el("theme").selectedOptions[0].dataset.tone;
+}
+el("theme").onchange = () => {updateTheme();arrangePage()};
+document.fonts.ready.then(arrangePage);
+document.fonts.addEventListener("loadingdone",arrangePage);
 el("full").hidden = !document.fullscreenEnabled;
 el("full").onclick = async () => {
   try {
@@ -332,6 +492,7 @@ dialog.onclose = () => {
   const button = pages[page-1].querySelector(".zoom[data-auto]");
   if (button) fitImage(button.previousElementSibling);
 };
+updateTheme();
 updateMode();
 go(1,false);
 </script>

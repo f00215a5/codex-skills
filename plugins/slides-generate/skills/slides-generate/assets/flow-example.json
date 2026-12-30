@@ -1,5 +1,6 @@
 {
   "title":"申請單更正流程","label":"操作說明","example":true,
+  "layout_default":"auto",
   "required_flows":["linear","decision","compare","lanes"],
   "slides":[
     {
@@ -20,6 +21,7 @@
     },
     {
       "title":"為什麼總數沒變也要更正？","lead":"兩張椅子送錯樓層，原來的數量要重新分配。",
+      "layout":"standard",
       "flow":{"kind":"compare","before":"原單","after":"正確數量","unit":"張","effect":"總數仍是十張，二樓少兩張，三樓多兩張。","items":[
         {"label":"二樓","before":6,"after":4},
         {"label":"三樓","before":4,"after":6}]},
@@ -27,6 +29,7 @@
     },
     {
       "title":"已核准的單子如何更正？","lead":"更正單由申請人提出，核准後再交倉管。",
+      "layout":"standard",
       "flow":{"kind":"lanes","items":[
         {"role":"申請人","label":"開更正單"},
         {"role":"主管","label":"核對樓層"},
