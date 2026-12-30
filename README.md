@@ -2,11 +2,11 @@
 
 這個 repository 提供名為 Derick's Skills 的個人 Codex marketplace，可由本機 checkout 或 GitHub repository 加入 Codex，並安裝其中的 plugins。
 
-白話版與 ChatGPT App GUI 操作說明請見 [Word 使用指南](docs/Dericks-Skills-使用指南.docx)；下載或 clone 後，可由 `<repository-root>/docs/Dericks-Skills-使用指南.docx` 開啟。
+請參閱 [Word 使用指南](docs/Dericks-Skills-使用指南.docx)，內含市集安裝圖解、外掛選擇和可直接使用的範例。本專案採用 [MIT 授權](LICENSE)。
 
 ## 安裝與更新
 
-先將 marketplace 加入 Codex（已加入過可略過）。若使用本機來源，請將下列 `<repository-root>` 替換成你下載或 clone 的 repository 根目錄，該目錄必須包含 `marketplace.json`：
+第一次使用時，請從本機或 GitHub 擇一加入市集。本機來源請選擇包含 `.agents/plugins/marketplace.json` 的專案根目錄。所有外掛都隨專案提供，包含 Word Render。
 
 ```powershell
 codex plugin marketplace add "<repository-root>"
@@ -36,7 +36,7 @@ codex plugin add slides-generate@codex-skills
 codex plugin list
 ```
 
-更新 repository 後，對需要更新的 plugin 再執行一次 `codex plugin add <plugin>@codex-skills`。請在**新的 Codex 任務**中使用更新後的 skill，讓技能定義重新載入。
+從 GitHub 加入的市集可用 `codex plugin marketplace upgrade codex-skills` 更新。本機來源請先更新專案目錄。接著對要更新的外掛再執行一次 `codex plugin add <plugin>@codex-skills`，並在**新的 Codex 任務**中使用。
 
 ## 選擇哪一個 plugin？
 
@@ -52,7 +52,17 @@ codex plugin list
 
 ## Word Render
 
-使用 `$word-render` 建立或修改 DOCX 後，選擇最安全可用的渲染路徑進行逐頁 PNG 視覺檢查。它是 Documents 工作流程的協調層，**不會取代** `documents` plugin。
+Word Render 的程式、圖示和測試都在 [plugins/word-render](plugins/word-render)。直接從本市集安裝即可，無須另行下載子模組。Documents 用來編修 DOCX，Word Render 負責匯出頁面，供逐頁檢查。
+
+### 從個人市集切換
+
+已安裝 `word-render@personal` 的使用者，請先更新市集，確認 Derick's Skills 已提供 Word Render，再依序執行下列指令。最後確認只有 `word-render@codex-skills` 啟用，並另開任務。初次安裝只需使用上方的安裝指令。
+
+```powershell
+codex plugin remove word-render@personal
+codex plugin add word-render@codex-skills
+codex plugin list
+```
 
 ### 適用時機
 
@@ -63,21 +73,22 @@ codex plugin list
 ### 使用方式
 
 ```text
-Use $word-render to create or revise this DOCX, then render it for final visual QA.
-Prefer Word when the capability probe passes; otherwise report the fallback renderer.
+用 $word-render 逐頁檢查這份 DOCX 的中文字型、表格和換頁。
+請優先使用 Word，並告訴我實際使用的工具、總頁數和需要調整的位置。
 ```
 
-僅檢查環境而不渲染檔案：
+只想確認環境時，可以另外要求診斷。這項檢查可能會匯出一份空白測試文件。
 
 ```text
-Use $word-render to check which renderer will be used for this DOCX.
+用 $word-render 檢查這台電腦能否使用 Word 匯出文件。
 ```
 
 ### 預期行為
 
-- 互動式 Windows（Word COM）或 macOS（Word Automation）通過實際空白文件 PDF 匯出預檢時，使用 Microsoft Word。
-- Linux、CI、容器、服務程序、無互動桌面或 Word 路徑不安全時，使用 Documents／LibreOffice fallback。
-- 回報實際 renderer、頁數、PNG 檢查結果與 fallback 原因；不可只以命令 exit code 宣稱視覺 QA 完成。
+- Windows 和 macOS 的互動桌面預設先用 Microsoft Word 直接匯出待檢文件，並用 `pdftoppm` 產生頁圖。一般操作省略空白文件預檢。
+- Word 無法啟動、授權遭拒或匯出失敗時，預設改用 Documents 的 LibreOffice。同一任務不會反覆要求 Word 授權。新任務會重新檢查。Linux 或無人值守環境請使用 LibreOffice。
+- macOS 使用固定的工作資料夾。若出現提示，請分別核對自動化控制、檔案存取權和 Office 啟用狀態。外掛不會更改系統權限。
+- 可以指定「這次只用 Word，無法匯出就停止」或「這次直接用 LibreOffice」。完成後核對實際使用的工具、頁數與每頁圖像。如有改用其他工具，也會說明原因。詳見 [Word Render 操作與測試](plugins/word-render/README.md)。
 
 ## UI 操作說明書（完整版）
 
@@ -217,7 +228,13 @@ CSV：<CSV 檔案路徑>
 
 預設交付可離線播放的 `index.html` 和逐頁講稿 `speaker.md`。投影時可點選步驟或分支，閱讀時可放大文字。需要其他格式時可指定 Markdown，或搭配可用的簡報工具製作 PowerPoint。
 
+可指定藍墨朱橙、金黃炭黑、松綠淡杏或暖石灰銅橙等主題。每頁依內容與可用空間試排全寬、分欄或對角配置。單次指定只套用於本次簡報，明確要求「以後都用」才記住偏好。詳見[主題與個人偏好](plugins/slides-generate/skills/slides-generate/references/design.md)。
+
 內建 HTML 和 Markdown 製作工具使用 Python 3.9 以上版本，只需標準函式庫。可參考[範例與主題設定](plugins/slides-generate/skills/slides-generate/references/output.md)。
+
+## 授權
+
+本專案的程式與文件採用 [MIT 授權](LICENSE)。分享或修改後再散布時，請保留原始著作權與授權聲明。另行安裝的軟體、字型和第三方素材各依其授權使用。
 
 ## 使用上的共同原則
 

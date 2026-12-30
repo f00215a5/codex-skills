@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Word Render</title>
+  <rect width="400" height="400" rx="88" fill="#1256C4"/>
+  <path d="M132 73h116l58 58v183c0 17-13 30-30 30H132c-17 0-30-13-30-30V103c0-17 13-30 30-30Z" fill="#F8FBFF"/>
+  <path d="M248 73v58h58" fill="#B7D6FF"/>
+  <path d="m132 164 18 83 20-58 20 58 18-83h-18l-8 48-16-48h-12l-16 48-8-48Z" fill="#1256C4"/>
+  <path d="M128 280h130" stroke="#8DBEFF" stroke-linecap="round" stroke-width="18"/>
+  <path d="m258 280-22-22m22 22-22 22" fill="none" stroke="#8DBEFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="18"/>
+</svg>
