@@ -36,7 +36,7 @@ QA 工作區只維護一份跨輪次、跨階段的累積 finding ledger，不�
 
 ## 建置前 inventory 與共用 builder
 
-呼叫 builder 前，以同一 `scopeMatrix` 和原始 UI 證據逐項建立欄位／表頭／必填標記／可見選項 `fieldInventory`，回指具體 `captureState.id` 和 manifest source。只寫實際觀察到的項目；必填狀態無法確認時寫「待確認」，不能填「否」或補未觀察欄位。每欄用途按該畫面具體描述，不能用同一句泛用文字代替不同 controls。呼叫 builder 前完成必要欄位的來源與條件核對；仍未知就保留 `unknown`，不能由模板補齊。
+呼叫 builder 前，以同一 `scopeMatrix` 和原始 UI 證據逐項建立欄位／表頭／必填標記／可見選項 `fieldInventory`，回指具體 `captureState.id` 和 manifest source。只寫實際觀察到的項目；必填狀態無法確認時只在 QA 盤點記為「待確認」，不能填「否」或補未觀察欄位。每欄用途按該畫面具體描述，不能用同一句泛用文字代替不同 controls。呼叫 builder 前完成必要欄位的來源與條件核對；仍未知就保留 `unknown`，不能由模板補齊。
 
 使用一個已檢查的 builder 套用頁面、表格、真正 Word numbering 和圖片尺寸規則；各章不能各自手寫不同格式。`chapter` 與相容的 `chapters[]` manifest 形狀依 builder 現行 schema，不能在文件中另造不受腳本支援的欄位。
 

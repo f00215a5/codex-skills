@@ -97,7 +97,7 @@
       "major_check": "operation",
       "applies_when": "annotated images",
       "blocking": true,
-      "description": "Frames/badges use annotation red; document teal only on explicit user request",
+      "description": "Frames and badges use #D64545. Other colors require a separately supported and verified palette.",
       "final_output": {
         "target_scope": "all final annotated images covered by this item",
         "location": "final DOCX/images and review artifact"
@@ -175,7 +175,7 @@
       "major_check": "requirements",
       "applies_when": "user-facing prose",
       "blocking": false,
-      "description": "Use clear plain Traditional Chinese; avoid gratuitous math/computer jargon without banning legitimate UI literals. Pure style is non-blocking; unclear meaning that prevents operation, judgment, or verification is a blocker.",
+      "description": "Use plain Traditional Chinese and preserve UI literals. Read the step, field table, caption and result together. Identify where to check the value and what it means. Remove lectures, generic closing labels and unnecessary jargon. Pure style is non-blocking; unclear meaning that prevents operation, judgment, or verification is a blocker.",
       "final_output": {
         "target_scope": "all final user-facing prose covered by this item",
         "location": "final DOCX/images and review artifact"
@@ -188,7 +188,7 @@
       "major_check": "requirements",
       "applies_when": "documented actions",
       "blocking": true,
-      "description": "Each action names an actual control and has source/capture evidence",
+      "description": "Each action names an actual control, has source/capture evidence and stays within the agreed document scope, including captions and tables. Distinguish an explicit content endpoint from a limit on test execution alone.",
       "final_output": {
         "target_scope": "all final documented actions covered by this item",
         "location": "final DOCX/images and review artifact"
@@ -201,7 +201,7 @@
       "major_check": "requirements",
       "applies_when": "conditions/states/branches",
       "blocking": true,
-      "description": "Conditions/branches are source-supported; do not invent permissions",
+      "description": "Support each condition and branch. Missing evidence cannot establish unlimited input, optional fields, absent settings or permissions. Preserve necessary warnings and negative conditions.",
       "final_output": {
         "target_scope": "all final conditions/states/branches covered by this item",
         "location": "final DOCX/images and review artifact"
@@ -318,7 +318,7 @@
       "major_check": "requirements",
       "applies_when": "QA metadata exists",
       "blocking": true,
-      "description": "Tools, hashes, pending review, capture state, and QA limits stay in QA/review/delivery records",
+      "description": "Keep tools, hashes, review status, capture details and author uncertainty about field limits in QA or delivery records. Preserve verified UI labels and business statuses.",
       "final_output": {
         "target_scope": "all final QA metadata exists covered by this item",
         "location": "final DOCX/images and review artifact"
@@ -430,8 +430,7 @@
         69,
         69
       ],
-      "document_teal_reserved": true,
-      "teal_exception": "only explicit user request"
+      "document_color_on_markers": "unsupported"
     },
     "redaction": {
       "method": "opaque-rectangle",
@@ -452,7 +451,8 @@
     },
     "layout": {
       "alignment": "available-container-center",
-      "dimensions": "flexible"
+      "dimensions": "flexible",
+      "palette": {"headings_captions_header_text": "#173F70", "table_header": "#D8E8FA", "note": "#EEF5FD"}
     },
     "recheck": "changed-dependencies-only",
     "text_lint": "advisory-hints-only",

@@ -291,14 +291,16 @@ def main() -> int:
     heading_texts = [text for _, text in headings]
     reporter.check("has title area content", any(paragraph.text.strip()
                                                  for paragraph in document.paragraphs[:5]))
-    for required in ("修訂狀態", "使用提醒", "共通操作規則", "更新紀錄"):
+    for required in ("使用提醒", "共通操作規則", "更新紀錄"):
         reporter.check(f"heading present: {required}", required in heading_texts)
     log_position = heading_texts.index("更新紀錄") if "更新紀錄" in heading_texts else -1
     reporter.check("更新紀錄 is the first heading",
                    log_position == 0)
-    order = [text for text in heading_texts if text in ("更新紀錄", "修訂狀態", "使用提醒", "共通操作規則")]
-    reporter.check("heading order 更新紀錄→修訂狀態→使用提醒→共通操作規則",
-                   order == ["更新紀錄", "修訂狀態", "使用提醒", "共通操作規則"])
+    reporter.check("no separate revision heading in the front matter",
+                   "修訂狀態" not in heading_texts[:heading_texts.index("使用提醒")] if "使用提醒" in heading_texts else False)
+    order = [text for text in heading_texts if text in ("更新紀錄", "使用提醒", "共通操作規則")]
+    reporter.check("heading order 更新紀錄→使用提醒→共通操作規則",
+                   order == ["更新紀錄", "使用提醒", "共通操作規則"])
 
     # -- numbering definitions and independent step numbering ---------------- #
     abstract_ids, concrete_ids, nsids, overrides = numbering_ids(document)
@@ -390,6 +392,10 @@ def main() -> int:
                        first_table_headers[:3] == ["版本", "日期", "更新內容"],
                        detail=f"headers={first_table_headers}")
         reporter.check("update log has data rows", len(tables[0].rows) >= 2)
+        reporter.check("only one version history table",
+                       not any([re.sub(r"\s+", "", s) for s in table_headers(t)] in
+                               (["版本", "日期", "更新內容"], ["文件版本", "日期", "本次修訂摘要"])
+                               for t in tables[1:] if t.rows))
 
     # -- captions vs images ------------------------------------------------- #
     # 紅框編號是每張圖獨立重編（同張圖內的控制項對照），所以不要求全域唯一。
@@ -399,13 +405,14 @@ def main() -> int:
     reporter.check("every embedded image resolves inside the package",
                    not missing_targets, detail=f"missing={missing_targets}")
 
-    drawings_paragraphs = {index for index, _ in drawings}
-    captions: list[str] = []
-    for index in range(len(document.paragraphs) - 1):
-        if index in drawings_paragraphs:
-            if match := CAPTION_PATTERN.match(document.paragraphs[index + 1].text.strip()):
-                captions.append(match.group(1))
-    reporter.check("image captions reference 紅框 numbers", len(captions) >= 1, f"captions={captions}")
+    # Keep each image's numbers together. An unnumbered overview must not
+    # shift the comparison, and the reader-facing wording can lead with UI text.
+    captions = [
+        CAPTION_PATTERN.findall(document.paragraphs[index + 1].text)
+        if index + 1 < len(document.paragraphs) else []
+        for index, _ in drawings
+    ]
+    reporter.check("image captions reference 紅框 numbers", any(captions), f"captions={captions}")
     caption_follow = sum(
         1 for index, _ in drawings
         if index + 1 < len(document.paragraphs) and document.paragraphs[index + 1].text.strip()
@@ -417,20 +424,18 @@ def main() -> int:
     # -- optional build-manifest cross-check -------------------------------- #
     if args.manifest:
         manifest = json_load(args.manifest.expanduser().resolve())
-        expected: list[str] = []
+        expected: list[list[str]] = []
         chapters = manifest.get("chapters")
         if chapters is None:
             chapters = [manifest.get("chapter") or {}]
         for chapter in chapters:
             entry = chapter.get("entry") or {}
             if entry.get("image"):
-                if match := CAPTION_PATTERN.match(str(entry.get("caption", ""))):
-                    expected.append(match.group(1))
+                expected.append(CAPTION_PATTERN.findall(str(entry.get("caption", ""))))
             for section in chapter.get("sections", []):
                 for step in section.get("steps", []):
                     if step.get("image"):
-                        if match := CAPTION_PATTERN.match(str(step.get("caption", ""))):
-                            expected.append(match.group(1))
+                        expected.append(CAPTION_PATTERN.findall(str(step.get("caption", ""))))
         reporter.check("caption sequence matches build manifest order",
                        list(captions) == expected, detail=f"docx={captions} manifest={expected}")
 

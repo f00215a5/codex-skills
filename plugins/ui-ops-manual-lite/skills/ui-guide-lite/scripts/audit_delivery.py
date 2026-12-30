@@ -2,7 +2,7 @@
 """Read-only delivery audit for a lite UI-manual DOCX.
 
 The audit reads OOXML structure, package media and hashes.  It deliberately
-does not inspect document text or image pixels and therefore cannot prove that
+only reads update table headers when the optional layout check is enabled and does not inspect image pixels and therefore cannot prove that
 all sensitive values were found, that a redaction is irreversible, or that a
 box points at the right control.  A zero exit code means only that the JSON
 report was written; callers must inspect ``mechanical_status`` and
@@ -317,7 +317,7 @@ def _default_layout_table(root: ET.Element) -> ET.Element | None:
 
 
 def _default_layout_header_audit(root: ET.Element) -> tuple[str, list[str]]:
-    """Check only the default update-record header without returning text."""
+    """Check the first update-record header and reject duplicate version tables without returning text."""
 
     table = _default_layout_table(root)
     if table is None:
@@ -332,6 +332,17 @@ def _default_layout_header_audit(root: ET.Element) -> tuple[str, list[str]]:
     required = ("版本", "日期", "更新內容")
     if any(token not in value for token, value in zip(required, normalized)):
         return "fail", ["update_record_header_missing"]
+    # Keep the opt-in check structural. Never print cell text in findings.
+    # A one-cell layout wrapper can contain the first real header.
+    for other in _descendants(_child(root, "body"), "tbl"):
+        if other is table:
+            continue
+        first = _children(other, "tr")
+        if not first:
+            continue
+        labels = tuple(re.sub(r"\s+", "", _cell_text(cell)) for cell in _children(first[0], "tc"))
+        if labels in (required, ("文件版本", "日期", "本次修訂摘要")):
+            return "fail", ["update_record_table_duplicate"]
     return "pass", []
 
 
@@ -1223,7 +1234,7 @@ def audit_docx(
     }
     if require_default_layout:
         report["limitations"].remove("document_text_semantics_not_inspected")
-        report["limitations"].append("document_text_only_checked_for_default_update_header_tokens")
+        report["limitations"].append("default_layout_checks_update_table_headers_only")
     mechanical_status = "failed" if docx_sha is None else "pass"
     findings: list[dict[str, Any]] = []
     media_hashes: set[str] = set()
@@ -1447,7 +1458,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--require-default-layout",
         action="store_true",
-        help="Require the first default-layout update-record table header",
+        help="Require a single update-record table at the start of the default layout",
     )
     parser.add_argument(
         "--require-acceptance",

@@ -2,6 +2,16 @@
 
 在組檔後、正式交付前閱讀本規格。它把文件內容、圖片隱碼、操作語意、版面結構與證據新鮮度交給另一個 reviewer 核對；本版沒有 DOCX renderer，因此不要求也不宣稱逐頁渲染通過。
 
+## 建立待審清單
+
+在既有 `deterministic-defaults` 項目核對標題、圖說、表頭與提醒的配色，以及有無明示的模板例外。修改配色後檢查實際成品，不能只查設定。
+
+比對已確認的操作範圍與實測限制。在 `writing-action-source` 的理由中寫出手冊最後一個操作及所在位置，核對步驟、表格、圖說和結果一致。依[操作文件文字規範](manual-writing-standard.md)區分文件終點和測試限制。
+
+1. 在同一 QA 目錄放 inventory.json，內容包含下方範例的 builder、reviewed_files（每筆填 kind、path、適用的 role），以及本版需要的頁圖紀錄或 imageEvidence。路徑相對於清單。執行 `python scripts/review_checklist.py --docx <docx> --inventory inventory.json --output pending.json`。工具只取得雜湊與條件，不預填通過。
+2. 獨立審閱者直接檢查成品與原始證據，在副本 decisions.json 填 reviewer.id 和每個細項的 applicable、status、reason、evidence。條件項依 applies_when 決定。理由包含核對範圍、位置與依據，免查項也寫原因。最後由審閱者判定 overall。
+3. `python scripts/review_checklist.py --docx <docx> --decisions decisions.json --output review.json` 依原雜湊彙整四類。自訂目錄時兩次都傳同一 --catalog。彙整不代替下方的正式 audit。若證據異動，重新建立待審清單並核對受影響項目。
+
 ## Reviewer 與交付狀態
 
 沿用既有獨立審核機制，由另一位未參與產製的 reviewer 完成，不是 builder 改名、換一個 JSON id 或由腳本填欄位。工具與機械報告可整理 evidence，不能取代 reviewer 判讀。若本任務指定人工 reviewer，人工確認前保持 pending。`builder.id` 與 `reviewer.id` 必須明確且不同；腳本只能檢查欄位、檔案與狀態值，不能替使用者驗證真實身分。
@@ -10,13 +20,19 @@
 
 ## 操作文字與計算內容
 
+在現有檢核中連讀成品的操作、表格、圖說與結尾。以實際段落或儲存格核對以下情況，沿用現有 reason、evidence，不另設一輪。
+
+- `writing-plain-user-chinese` 核對讀者能否找到欄位、讀懂結果並決定下一步。若只有「分開核對」或告誡讀者不要誤會，改寫為可直接查閱的欄位及意義。對已說明的動作不補制式總結。
+- `qa-details-outside-body` 檢查有無將「未見限制」「長度待確認」等作者查證狀態帶入欄位表。實際 UI 狀態照錄。掃描提示只用來定位，逐處回看上下文，保留必要警告。
+- `writing-condition-source` 檢查是否把未知條件寫成無限制、選填、未設定，或為求肯定省略必要條件。這些說法須有依據。缺少必要證據時留在 QA 待審，交付時明示範圍。比對兩種驗證方案時核對同一份 DOCX 雜湊，文字判定與依據一致，版面驗證各自留證。
+
 正文面向一般系統操作者。reviewer 要確認正文先用畫面名稱與日常用語交代操作、條件、選項與計算影響；必要業務詞在首次出現時簡短解釋，UI 原文照保留。代理試作操作、未儲存／未執行狀態、工具、hash、人工 pending 與 QA 限制應留在 QA record、finding ledger、review artifact 或交付說明。`draft` 以檔名或交付說明標示；只有有證據且對讀者有用的提醒才可放在既有正文章節。把「本次不要儲存」等試作限制寫成業務規則，或把 QA-only 細節當成讀者必須遵守的操作條件，屬內容錯誤。
 
 可驗證的來源版本依既有版型在正文簡述一次即可；來源分類、程式識別字、方法追蹤、capture state 與雜湊放 QA。算例先用白話說明順序，只有必要時才用簡單數字例子，列明假設、公式或計算方式、順序與結果，並明確標示「合成示例，非實測」；避免大量公式符號、英文變數與程式術語，不可因此遺失條件或改變公式，也不可把合成結果當成實測或加入來源未支持的業務規則／結果。
 
 reviewer 也要回查抽象措辭：保留「完整／正確／符合規範」時，正文需有具體欄位與判斷或精準引用；「具備權限者」需有具體角色證據；「依情況／相關設定」需列出情況與對應處理。這些不是禁用詞或字數限制；只有含糊到讀者無法操作、判斷或回查時才形成阻擋。
 
-每個計算選項都要讓讀者找到適用條件、改變什麼、計算順序及未命中／未填退回規則。計算順序先用白話說明，正文使用 UI／業務名稱，不以內部變數或方法名稱代替；來源未證實時應標為待確認，不為具體而補造事實。
+每個計算選項都要讓讀者找到適用條件、改變什麼、計算順序及未命中／未填退回規則。計算順序先用白話說明，正文使用 UI／業務名稱，不以內部變數或方法名稱代替；來源未證實時應在 QA 標為待確認，不為具體而補造事實。
 
 ## Review artifact
 
@@ -106,7 +122,7 @@ macOS/Linux:
 
 本技能的正式交付一律啟用 [acceptance-rule-catalog.json](acceptance-rule-catalog.json)；正式 audit 命令必須顯式加入 `--require-acceptance --acceptance-catalog "<skill>/references/acceptance-rule-catalog.json"`（任務若有明示範圍例外，改用保留原始 ID 的任務限定 catalog）。缺少 `acceptance`、catalog item、最終輸出 evidence 或 hash 時，正式 audit 必須維持 blocked。未帶 `--require-acceptance` 僅是舊版 CLI 的相容行為，不構成目前技能交付。Lite 的 acceptance 不增加 DOCX renderer；仍只讀回文字／表格／圖片與結構並檢視 screenshot PNG。
 
-`delivered-images.json` 是同一 QA record 的 `assetLedger` freeze allowlist，格式為 `{"schema_version": 1, "assets": [{"path": "annotated/step.png", "sha256": "..."}]}`。`--image-evidence` 會比對 DOCX 實際嵌入的媒體 bytes，攔截舊圖、freeze 後改圖、raw 路徑與未列入 allowlist 的圖；`--require-default-layout` 只檢查更新紀錄表首列的 `版本`／`日期`／`更新內容`，不取代內容讀回或圖片語意審核。兩次 audit 必須使用同一 allowlist 與版面 flag。
+`delivered-images.json` 是同一 QA record 的 `assetLedger` freeze allowlist，格式為 `{"schema_version": 1, "assets": [{"path": "annotated/step.png", "sha256": "..."}]}`。`--image-evidence` 會比對 DOCX 實際嵌入的媒體 bytes，攔截舊圖、freeze 後改圖、raw 路徑與未列入 allowlist 的圖；`--require-default-layout` 檢查更新紀錄表首列的 `版本`／`日期`／`更新內容` 並攔截重複的版本表，不取代內容讀回或圖片語意審核。兩次 audit 必須使用同一 allowlist 與版面 flag。
 
 macOS／Linux 使用同一 venv 根目錄的 `bin/python` 取代 `Scripts\python.exe`；這只改 Python launcher，不改 manifest、review schema 或檢查範圍。
 
@@ -142,7 +158,7 @@ macOS／Linux 使用同一 venv 根目錄的 `bin/python` 取代 `Scripts\python
         "id": "annotation-color",
         "applicable": true,
         "status": "pass",
-        "reason": "最終 annotated PNG 的每個紅框與 badge 均已直接檢視；target_scope=全部標註，location=qa/annotated，rationale=標註色與文件 teal 分離。",
+        "reason": "最終 annotated PNG 的每個紅框與 badge 均已直接檢視；target_scope=全部標註，location=qa/annotated，rationale=紅框與海軍藍文件主色分離。",
         "evidence": ["qa/review.json", "qa/annotated/step-01.png"],
         "actual_artifacts": [
           {"path": "qa/annotated/step-01.png", "sha256": "<sha256>", "scope": "final annotated image"}

@@ -5,14 +5,24 @@ description: Use when creating or revising a 系統 UI 操作說明書, user man
 
 # UI 操作說明書（輕量版）
 
-建立可操作、可驗證的系統 UI 說明書。輕量版以實機畫面和可追溯來源描述 UI，不猜測控制項或後續影響；使用 Python、`python-docx` 和 Pillow 建立 DOCX、處理圖片與做可驗證的結構 QA。版本候選為 `0.6.0`，證據、隱碼、操作語意與交付阻擋標準對標一般版 `0.6.0`；差異只在 renderer 不可用時的版面／結構可驗證範圍。
+建立可操作、可驗證的系統 UI 說明書。輕量版以實機畫面和可追溯來源描述 UI，不猜測控制項或後續影響；使用 Python、`python-docx` 和 Pillow 建立 DOCX、處理圖片與做可驗證的結構 QA。輕量版與完整版 `0.7.0` 採用相同的取證、隱碼、操作說明和交付標準，差異在於版面驗證的範圍。
 
 本版流程不依賴或使用 `Documents`、Word 或 LibreOffice renderer。可做 DOCX 內容讀回、嵌圖清單／雜湊、圖說與結構檢查，以及以 Pillow 產生實際嵌圖尺寸的內容預覽；這些結果只能稱為內容預覽或結構／封裝檢查，不能宣稱已通過 Word 分頁、字型、換行或最終視覺渲染。`render_visual.status` 使用 `not_performed` 或 `out_of_scope` 並附原因時，若其他適用關卡完成，仍可在輕量版範圍內正式交付；本流程未使用 renderer 本身不構成 `blocked`。
 
-## 操作文字（測試規範）
+## 審核工作分配
 
-首次撰寫或修訂操作文字前，閱讀 [references/manual-writing-standard.md](references/manual-writing-standard.md)（writing-pilot-20261013.2）。正文面向一般系統操作者，先用畫面名稱與日常用語說明操作、條件、選項與計算影響，必要業務詞首次短解釋，UI 原文照保留；代理試作、未儲存／未執行狀態、工具、hash、人工 pending 與 QA 限制留在 QA／交付說明，draft 只在檔名或交付說明標示，除非有證據且對讀者有用，不寫入正文。計算順序用白話，必要才用簡單數字例子，避免大量公式符號、英文變數與程式術語，不遺失條件或改變公式。起草後回查抽象措辭、計算選項的適用條件／影響／順序／未命中與未填退回，並保留必要警告；不為具體而補造事實。將原句、問題、修正或保留理由記入既有 finding ledger，不要求每句紀錄、不增加 schema 或 review 輪次；改寫後查條件、順序、否定與數值，建置後讀回真正 DOCX 的正文、表格與圖說。此規範不改變本版取證、隱碼與渲染能力。
+- 預覽用 `annotate.py draw --defer-pixels --provenance-output <file>`。檢視後以 `annotate.py check --require-approved` 檢查狀態，凍結時以 `validate_screenshot_manifest.py --verify-annotation-output --require-coordinate-provenance` 唯一執行正式像素驗證。將繪製紀錄路徑填入 manifest 的 annotationProvenance，確認 annotation_output.status 與 manifest_status 均為 pass，核對父圖、輸出、座標、工具與輸入 hash。任一變更重驗。未核對不得建置。單獨使用 draw 仍預設自行驗證。僅支援紅框 #D64545，其他顏色需求先說明限制，不能以文件主色代替。
+- 以 [審核清單](references/independent-delivery-review.md) 與 scripts/review_checklist.py 整理證據。製作者自查，獨立審閱者直接核對同一份成品並判斷，每項結論只填一次。四類彙整不另開審核輪次。缺證據或無獨立審閱者時保留待審。
 
+## 操作文字與預設配色
+
+首次撰寫或修訂操作文字前，閱讀 [references/manual-writing-standard.md](references/manual-writing-standard.md)（writing-0.7.0）。用畫面原名說明一般使用者在哪裡做、會看到什麼、要查哪個欄位。依序連讀標題、步驟、表格、圖說和結果，刪去重複結論與說教。計算先用白話，保留條件、順序、否定、數值和必要警告。未知限制只記在 QA，缺少必要依據須補查或保留待審。實際介面文字照錄。沿用既有 finding ledger 與審核項目。
+
+預設採海軍藍。主標題、副標題、章節標題、圖說與表頭文字用 #173F70，表頭底色用 #D8E8FA，使用提醒及必要的重點底色用 #EEF5FD。正文深色，表格仍依可用內容區置中。保留系統畫面的原色。截圖上的操作框、編號底色與游標沿用紅色 #D64545，不得套用文件主色。既有文件或指定版型有配色要求時記錄差異。
+
+兩版使用同一套文字規則與 [DOCX 建置器](scripts/build_docx.py)。各自安裝即可使用。含圖步驟分別撰寫操作文字和圖說。舊稿只填 `caption` 時，修訂前先將操作改放 `action`。比較兩種驗證方式時，先依完整版規範確認一份文稿、圖說、隱碼圖及版面，建置一次並記錄 DOCX 的 SHA-256。兩版對這份檔案分別驗證，不改稿或重建第二份。共同的文字判讀只做一次，逐版保留各自的驗證證據。若改稿，重新建置並同步更新兩版受影響的檢查。單獨使用輕量版時仍依本版流程，不需要完整版或渲染器。
+
+文件版本、日期與本次修改內容只列在「更新紀錄」。每次修訂在同一張表新增一列，保留既有歷史。建置清單以 `updateLog` 為準，舊清單的 `revision` 不另輸出。
 
 ## 工作路由與必要規範
 
@@ -29,9 +39,7 @@ QA record 記錄本次 `ui-ops-manual-lite` 版本、實際讀過的相對 refer
 
 ## 開發版驗收基準（不套用到每次製作任務）
 
-本節只規範 `ui-ops-manual-lite` plugin 本身的開發／回歸驗收，不要求每次製作手冊都重跑多模型。需要進行 plugin 回歸時，使用獨立、乾淨且互不共享前次對話或產物的工作區與模型執行者，固定配置如下：Terra（medium）、Sol（low）、Astra（medium）。每個模型使用相同的原始需求、凍結 plugin／原始碼與驗收標準；各自獨立盤點，不提供已整理的 `scopeMatrix`／`fieldInventory`、既有文件、回饋或答案，亦不得把等待時間重複計入多個模型的製作時間。
-
-Luna 不列入本版的正式驗收通過條件。若保留 Luna 結果，只能標為參考／能力觀察，不得用來宣稱 plugin 已通過或以反覆重建 Luna 產物取代其他模型的驗收。每次回歸仍以文件可用程度、證據完整性、隱碼／標註正確性、需求覆蓋與返工成本的平衡判定；低階模型的目標是產出可接續修正的功能性文件，不是無限重建直到一次完成。完整政策見 [development-acceptance.md](references/development-acceptance.md)。
+一般製作手冊依上方交付流程執行。開發回歸的模型基準、隔離方式與結果判定統一見 [development-acceptance.md](references/development-acceptance.md)。單一情境測試只能回報實測結果，不能據此宣稱已完成跨模型驗收。
 
 ## 新任務第一輪回覆與預設
 
@@ -44,7 +52,7 @@ Luna 不列入本版的正式驗收通過條件。若保留 Luna 結果，只能
 3. 目標畫面：URL／路徑清單或上傳清單；沒有清單不自行猜測範圍。
 4. 交付：文件名稱、初始版本和交付資料夾；未確認前不寫入未授權位置。
 5. 截圖：每個目標畫面包含入口／到達路徑、完整主要流程和畫面選項；新 DOM 取證預設使用完整 viewport，短頁可用單張 `viewport-sequence`，長頁使用有序 `viewport-sequence`。`full-page` 不適用於新 DOM strict gate；detail 必須回指同一狀態的完整主圖。
-6. UI 覆蓋：實際可見的欄位、表頭、必填標記、icon、按鈕、狀態與限制；無法確認的欄位寫「待確認」。
+6. UI 覆蓋：實際可見的欄位、表頭、必填標記、icon、按鈕、狀態與限制；待查欄位只在 QA 記為「待確認」，缺少必要條件須補查。
 7. 隱碼／標註：精準遮蔽敏感值，保留金額與操作 labels；互動目標以紅框和編號標示。
 8. 驗證：確認使用 Python-only DOCX 結構／內容讀回和獨立 review；不把 Word renderer 當作 lite 的交付前置條件。
 
@@ -106,11 +114,11 @@ macOS/Linux shell: "<venv>/bin/python" "<skill-path>/scripts/run_tests.py" --tes
 
 ## 文件建置、讀回與 lite 可驗證版面
 
-開始排版前讀文件結構與版面 references。使用 `build_docx.py` 產生新版本副本，不覆寫既有來源；manifest 的圖片只能引用 redacted／annotated PNG。每章包含入口、前置／鎖定條件、實際操作步驟、欄位／按鈕表、成功影響、失敗／取消行為和操作後檢核；每個操作小節的真正 Word numbering 都從步驟 1 重啟，圖說中的紅框 id 與該張 annotated manifest 一一對齊。
+開始排版前讀文件結構與版面 references。使用 `build_docx.py` 產生新版本副本，不覆寫既有來源；manifest 的圖片只能引用 redacted／annotated PNG。每章交代入口、前置／鎖定條件、實際操作步驟、欄位／按鈕表、適用的操作結果與核對方式。含圖步驟的 `action` 寫操作，`caption` 寫圖說；每個操作小節的真正 Word numbering 都從步驟 1 重啟，圖說中的紅框 id 與該張 annotated manifest 一一對齊。
 
 lite 的結構／幾何檢查要攔截可由 OOXML／封裝可靠判定的風險：表格或圖片超出 section 容器可用寬高、固定列高或固定像素高度、欄網格與 cell 寬度不一致、錯誤表格對齊、numbering 定義／引用／重啟不完整、raw 或未遮蔽圖片進入 DOCX、嵌圖 relationship 遺失、圖說缺失，以及 manifest／review hash 失配。表格寬度依內容彈性調整，但必須落在容器可用區；合法窄表仍要置中。
 
-完成 build 後由 Python 讀回真正輸出的 DOCX，走讀主要流程、正文／表格文字、嵌入媒體數量與 hash、每張圖的圖說和 numbering／結構；用 Pillow 或等效程式產生實際嵌圖尺寸的內容預覽，必要時直接看圖確認圖說與主要內容可辨識。讀回和 preview 只能證明內容／封裝／結構範圍，不能宣稱分頁、字型替代、換行或 Word renderer 實際 pass。文件結構、命令與風險清單見 [document-structure-qa.md](references/document-structure-qa.md) 和 [default-document-layout.md](references/default-document-layout.md)。
+完成 build 後先跑 verify_docx 與結構 audit。失敗時先修正，通過後才做內容預覽。由 Python 讀回真正輸出的 DOCX，走讀主要流程、正文／表格文字、嵌入媒體數量與 hash、每張圖的圖說和 numbering／結構；同圖同尺寸、裁切與 DPI 只縮放一次。文字修訂可將上一份已凍結的 preview.json 傳入 --previous，仍逐處核對圖說與順序。用 Pillow 或等效程式產生實際嵌圖尺寸的內容預覽，必要時直接看圖確認圖說與主要內容可辨識。讀回和 preview 只能證明內容／封裝／結構範圍，不能宣稱分頁、字型替代、換行或 Word renderer 實際 pass。文件結構、命令與風險清單見 [document-structure-qa.md](references/document-structure-qa.md) 和 [default-document-layout.md](references/default-document-layout.md)。
 
 ## 增量整改與交付門檻
 
@@ -128,13 +136,13 @@ builder 可以先直接看圖並交接 `draft`／待 reviewer 狀態；最終交
 
 ```text
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\redact.py" check --image "<qa>\raw.png" --redacted "<qa>\redacted.png" --manifest "<qa>\screenshot.json" --provenance "<qa>\provenance.json" --require-checked
-& "<venv>\Scripts\python.exe" "<skill-path>\scripts\annotate.py" draw --image "<qa>\redacted.png" --annotations "<qa>\screenshot.json" --output "<qa>\annotated.png" --provenance-output "<qa>\annotation-provenance.json"
-& "<venv>\Scripts\python.exe" "<skill-path>\scripts\annotate.py" check --image "<qa>\redacted.png" --annotations "<qa>\screenshot.json" --output-image "<qa>\annotated.png" --verify-output --require-approved
+& "<venv>\Scripts\python.exe" "<skill-path>\scripts\annotate.py" draw --defer-pixels --image "<qa>\redacted.png" --annotations "<qa>\screenshot.json" --output "<qa>\annotated.png" --provenance-output "<qa>\annotation-provenance.json"
+& "<venv>\Scripts\python.exe" "<skill-path>\scripts\annotate.py" check --image "<qa>\redacted.png" --annotations "<qa>\screenshot.json" --require-approved
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\validate_screenshot_manifest.py" --manifest "<qa>\screenshot.json" --output "<qa>\screenshot-validation.json" --require-coordinate-provenance --verify-annotation-output
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\build_docx.py" --manifest "<workspace>\manual.json" --output "<deliverable>\manual.docx"
-& "<venv>\Scripts\python.exe" "<skill-path>\scripts\preview_docx.py" --docx "<deliverable>\manual.docx" --output-dir "<qa>\content-preview" --dpi 96
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\verify_docx.py" --docx "<deliverable>\manual.docx" --manifest "<workspace>\manual.json"
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\audit_delivery.py" --docx "<deliverable>\manual.docx" --output "<qa>\structure.json" --image-evidence "<qa>\delivered-images.json" --require-default-layout
+& "<venv>\Scripts\python.exe" "<skill-path>\scripts\preview_docx.py" --docx "<deliverable>\manual.docx" --output-dir "<qa>\content-preview" --dpi 96 --structure-report "<qa>\structure.json"
 & "<venv>\Scripts\python.exe" "<skill-path>\scripts\audit_delivery.py" --docx "<deliverable>\manual.docx" --review "<qa>\review.json" --manifest "<workspace>\manual.json" --output "<qa>\review-validation.json" --image-evidence "<qa>\delivered-images.json" --require-acceptance --acceptance-catalog "<skill-path>\references\acceptance-rule-catalog.json" --require-default-layout
 ```
 
@@ -144,7 +152,7 @@ builder 可以先直接看圖並交接 `draft`／待 reviewer 狀態；最終交
 
 上列不帶 `--review`／`--manifest` 的 `structure.json` 只是前置機械報告，不能作為正式完成條件。正式交付必須在另一位 reviewer 完成 review JSON 後執行最後一行，並檢查 `independent_review.status`、四類 checks、`image_evidence_chain.status` 和所有 hash；只要正式命令帶 `--manifest`，每張實際嵌入圖都要在 review 的 `imageEvidence` 中回指同一份整合 screenshot manifest、provenance 與已核對的 support files。
 
-`delivered-images.json` 必須由同一 QA record 的 `assetLedger` freeze 產生，只列交付的 redacted／annotated 圖與 SHA-256；`audit_delivery.py --image-evidence` 會比對 DOCX 實際嵌入媒體，舊嵌圖、freeze 後改圖、raw 路徑或未列入 allowlist 的媒體都會被阻擋。預設版面使用 `--require-default-layout` 時，兩次 audit 都要帶同一組 flag；它只機械核對更新紀錄表首列，不取代內容讀回或 independent review。
+`delivered-images.json` 必須由同一 QA record 的 `assetLedger` freeze 產生，只列交付的 redacted／annotated 圖與 SHA-256；`audit_delivery.py --image-evidence` 會比對 DOCX 實際嵌入媒體，舊嵌圖、freeze 後改圖、raw 路徑或未列入 allowlist 的媒體都會被阻擋。預設版面使用 `--require-default-layout` 時，兩次 audit 都要帶同一組 flag；它核對更新紀錄表首列並攔截重複的版本表，不取代內容讀回或 independent review。
 
 交接記錄逐項回報：隱碼、標註、結構／幾何、內容讀回、獨立審核、證據雜湊、交付範圍。renderer、權限與 fallback 狀態只在對話／QA record 回報，不寫進 DOCX。若缺圖、漏遮、誤導流程、遮 controls 或內容不可讀，回報 blocker 與 evidence，不以少量代表圖或 draft 宣稱完成。
 

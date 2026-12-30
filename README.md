@@ -131,9 +131,10 @@ Use $ui-guide-lite to create a UI 操作說明書。
 
 ### 驗證範圍
 
-- 先對每張原始截圖以 `annotate.py check` 驗證紅框座標、編號與圖說，再產生標註 PNG。
-- 用 `build_docx.py` 建立 DOCX，並以 `verify_docx.py` 檢查章節、欄位表、圖說、更新紀錄與操作步驟結構。
-- `verify_docx.py` 成功只代表結構與語意 QA 通過；如需 Word／LibreOffice 的逐頁視覺驗證，請改用完整版 `$ui-guide`。
+- 先檢視隱碼截圖上的紅框與編號，再於截圖定稿時核對標註位置和輸出圖檔。
+- 與完整版共用文字規範、海軍藍版型和 DOCX 建置器。每次修訂只在同一張「更新紀錄」表追加一列。
+- 讀回 DOCX，檢查章節、步驟、表格和嵌圖，逐一核對圖說。相同圖片的尺寸、裁切和解析度未變時，可沿用已核對的圖片預覽。
+- 輕量版不執行 Word 或 LibreOffice 渲染。如需逐頁核對分頁、字型和換行，請用完整版 `$ui-guide` 檢查同一份 DOCX。
 
 ## UI Diagrams
 

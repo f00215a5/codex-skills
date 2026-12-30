@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Build the UI manual DOCX from a structured manifest (Python-only).
 
-The document is written deterministically and afterwards validated by
-verify_docx.py. Runtime availability and visual-verification limitations are
-reported in the conversation; this builder rejects those warnings as DOCX
-content (see references/document-structure-qa.md).
+Use the profile's own audit after building. Store the action and the image
+caption separately. Legacy manifests may use caption alone as the step text.
+Write complete sentences for preconditions and outcomes. Only include those
+that add information. Do not put checklists or review notes in the content.
 
 Usage:
     <venv-python> build_docx.py --manifest manual.json --output manual.docx
@@ -16,7 +16,6 @@ or against "baseDir" when present):
   "title": "訂單管理操作說明書",
   "subtitle": "系統後台操作指引",
   "applicableScreens": ["系統後台 > 訂單管理 > 訂單列表"],
-  "revision": {"version": "1.0", "date": "2026-01-15", "summary": "初版"},
   "versionBasis": {"source": "...", "basis": "...", "date": "...",
                    "features": ["..."]},              # optional
   "usageReminders": ["...", "..."],
@@ -31,7 +30,8 @@ or against "baseDir" when present):
         "title": "查詢訂單",
         "preconditions": "...",                       # optional
         "steps": [
-          {"caption": "紅框 1：點選「訂單查詢」。",     # caption is the 圖說
+          {"action": "在「訂單管理」按「訂單查詢」。",
+           "caption": "紅框 1 標出「訂單查詢」。",     # for an image
            "image": "annotated/step1.png",            # optional
            "detail": "..."}                           # optional
         ],
@@ -39,9 +39,9 @@ or against "baseDir" when present):
           {"name": "訂單編號", "definition": "...", "required": "選填",
            "limits": "最大 30 字元", "display": "查詢區"}  # display optional
         ],
-        "impact": "...",          # 修改成功後的影響
+        "impact": "...",          # 適用的操作結果 (optional)
         "failure": "...",         # 失敗／取消行為 (optional)
-        "verification": "..."     # 操作後檢核
+        "verification": "..."     # 核對結果的位置與判斷 (optional)
       }
     ]
   }],
@@ -56,6 +56,7 @@ newest, in manifest order.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import math
 import re
@@ -73,7 +74,9 @@ from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from PIL import Image
 
-TEAL = RGBColor(0x0F, 0x5B, 0x5B)
+NAVY = RGBColor.from_string("173F70")
+HEADER_FILL = "D8E8FA"
+NOTE_FILL = "EEF5FD"
 BODY_FONT_SIZE = Pt(11)
 DEFAULT_FONT = "Microsoft JhengHei"
 PAGE_W, PAGE_H = 8.5, 11.0
@@ -96,16 +99,16 @@ SENSITIVE_IMAGE_DIRS = {"raw", "original", "unredacted", "source"}
 
 BULLET_ABSNUM = """<w:abstractNum xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:abstractNumId="{abs_id}">
   <w:nsid w:val="{nsid}"/>
-  <w:multiLevelType w:val="hybridMultilevel"/>
+  <w:multiLevelType w:val="singleLevel"/>
   <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/>
     <w:lvlText w:val="•"/><w:lvlJc w:val="left"/></w:lvl>
 </w:abstractNum>"""
 
 STEP_ABSNUM = """<w:abstractNum xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:abstractNumId="{abs_id}">
   <w:nsid w:val="{nsid}"/>
-  <w:multiLevelType w:val="hybridMultilevel"/>
+  <w:multiLevelType w:val="singleLevel"/>
   <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:suff w:val="space"/>
-    <w:lvlText w:val="%1."/><w:lvlJc w:val="left"/></w:lvl>
+    <w:lvlText w:val="步驟 %1"/><w:lvlJc w:val="left"/></w:lvl>
 </w:abstractNum>"""
 
 NUM_XML = """<w:num xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:numId="{num_id}">
@@ -129,7 +132,7 @@ def load_manifest(path: Path) -> dict[str, Any]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"{path}: manifest must be a JSON object")
-    for key in ("title", "revision", "updateLog"):
+    for key in ("title", "updateLog"):
         if key not in payload:
             raise ValueError(f"{path}: missing required key {key!r}")
     chapters = payload.get("chapters")
@@ -325,6 +328,9 @@ def fresh_num_id(document: DocumentType, abstract_xml: str) -> int:
     nsid = _next_nsid(root)
     abstract = parse_xml(abstract_xml.format(abs_id=abs_id, nsid=nsid))
     numbering = parse_xml(NUM_XML.format(num_id=num_id, abs_id=abs_id))
+    # Word can restart a list mid-section with a start override alone.
+    # Bind the actual single level to its concrete list as well.
+    numbering.find(qn("w:lvlOverride")).append(deepcopy(abstract.find(qn("w:lvl"))))
     # OOXML groups all abstract definitions before concrete ``w:num``
     # definitions.  Inserting before the first num avoids interleaving them
     # on repeated calls while retaining existing template definitions.
@@ -427,6 +433,7 @@ def setup_styles(document: DocumentType, font_name: str, heading_color: RGBColor
     normal = document.styles["Normal"]
     normal.font.name = font_name
     normal.font.size = BODY_FONT_SIZE
+    normal.font.color.rgb = RGBColor.from_string("20272F")
     r_pr = normal.element.get_or_add_rPr()
     r_fonts = r_pr.get_or_add_rFonts()
     r_fonts.set(qn("w:eastAsia"), font_name)
@@ -557,23 +564,27 @@ def add_image_with_caption(
     image_paragraph = document.paragraphs[-1]
     image_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     # Keep the image with its caption when Word repaginates the document.  This
-    # is only a paragraph-flow hint; final page breaks remain outside lite's
-    # renderer-free verification scope.
+    # is a flow hint. Only a rendered page can confirm pagination.
     image_paragraph.paragraph_format.keep_with_next = True
     caption_paragraph = document.add_paragraph()
+    caption_paragraph.paragraph_format.keep_together = True
     caption_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = caption_paragraph.add_run(caption)
-    run.italic = True
+    run.italic = False
+    run.font.color.rgb = NAVY
     set_run_fonts(run, document.styles["Normal"].font.name)
 
 
 def heading_cell(cell, text: str, font_name: str) -> None:
     cell.text = ""
     paragraph = cell.paragraphs[0]
+    paragraph.paragraph_format.keep_with_next = True
+    paragraph.paragraph_format.keep_together = True
     run = paragraph.add_run(text)
     run.bold = True
     set_run_fonts(run, font_name)
-    shade_cell(cell, "CDEBE5")
+    run.font.color.rgb = NAVY
+    shade_cell(cell, HEADER_FILL)
 
 
 def set_row_flow_properties(row, *, repeat_header: bool = False) -> None:
@@ -608,21 +619,11 @@ def build_tables(document: DocumentType, rows: Iterable[list[str]], header: list
 # --------------------------------------------------------------------------- #
 
 def add_title_block(document: DocumentType, manifest: dict[str, Any]) -> None:
-    add_centered_line(document, manifest["title"], 26, TEAL, bold=True)
-    add_centered_line(document, manifest.get("subtitle", ""), 14, TEAL)
+    add_centered_line(document, manifest["title"], 26, NAVY, bold=True)
+    add_centered_line(document, manifest.get("subtitle", ""), 14, NAVY)
     screens = "、".join(manifest.get("applicableScreens", []))
     if screens:
         add_centered_line(document, f"適用畫面：{screens}", 11, RGBColor(0x66, 0x66, 0x66))
-
-
-def add_revision_status(document: DocumentType, revision: dict[str, Any]) -> None:
-    add_heading(document, "修訂狀態", 1)
-    build_tables(
-        document,
-        rows=[[revision.get("version", ""), revision.get("date", ""), revision.get("summary", "")]],
-        header=["文件版本", "日期", "本次修訂摘要"],
-        font_name=document.styles["Normal"].font.name,
-    )
 
 
 def add_version_basis(document: DocumentType, basis: dict[str, Any]) -> None:
@@ -640,12 +641,12 @@ def add_version_basis(document: DocumentType, basis: dict[str, Any]) -> None:
 def add_usage_reminders(document: DocumentType, reminders: list[str]) -> None:
     add_heading(document, "使用提醒", 1)
     paragraph = add_body_paragraph(document, reminders[0] if reminders else "")
-    shade_paragraph(paragraph, "E8F4EF")
+    shade_paragraph(paragraph, NOTE_FILL)
     for reminder in reminders[1:]:
         next_paragraph = document.add_paragraph()
         run = next_paragraph.add_run(reminder)
         set_run_fonts(run, document.styles["Normal"].font.name)
-        shade_paragraph(next_paragraph, "E8F4EF")
+        shade_paragraph(next_paragraph, NOTE_FILL)
 
 
 def add_common_rules(document: DocumentType, rules: list[str]) -> None:
@@ -675,15 +676,27 @@ def add_chapter(document: DocumentType, chapter: dict[str, Any], base: Path, fon
     for section in chapter.get("sections", []):
         add_heading(document, section["title"], 2)
         if section.get("preconditions"):
-            add_body_paragraph(document, "前置條件：" + section["preconditions"])
+            add_body_paragraph(document, section["preconditions"])
 
         step_num = fresh_num_id(document, STEP_ABSNUM)
         for step in section.get("steps", []):
             step_paragraph = document.add_paragraph()
-            run = step_paragraph.add_run(step.get("caption", ""))
+            action = step.get("action", step.get("caption", ""))
+            if not isinstance(action, str) or not action.strip():
+                raise ValueError("each step needs action or a legacy caption")
+            if step.get("image") and "action" in step:
+                caption = step.get("caption")
+                if not isinstance(caption, str) or not caption.strip():
+                    raise ValueError("an illustrated step needs a caption")
+                if action.strip() == caption.strip():
+                    raise ValueError("action and image caption must describe different information")
+            run = step_paragraph.add_run(action)
             run.bold = True
             set_run_fonts(run, font_name)
             apply_numbering(step_paragraph, step_num)
+            if step.get("image") and not step.get("detail"):
+                step_paragraph.paragraph_format.keep_with_next = True
+                step_paragraph.paragraph_format.keep_together = True
             if step.get("detail"):
                 add_body_paragraph(document, step["detail"])
             image_ref = step.get("image")
@@ -712,11 +725,9 @@ def add_chapter(document: DocumentType, chapter: dict[str, Any], base: Path, fon
                 rows.append(row)
             build_tables(document, rows, header, font_name)
 
-        for label, key in (("修改成功後的影響", "impact"),
-                           ("失敗／取消行為", "failure"),
-                           ("操作後檢核", "verification")):
+        for key in ("impact", "failure", "verification"):
             if section.get(key):
-                add_body_paragraph(document, f"{label}：{section[key]}")
+                add_body_paragraph(document, section[key])
 
 
 def add_update_log(document: DocumentType, update_log: list[dict[str, Any]]) -> None:
@@ -730,10 +741,9 @@ def add_update_log(document: DocumentType, update_log: list[dict[str, Any]]) -> 
 def build(document: DocumentType, manifest: dict[str, Any], base: Path) -> None:
     font_name = manifest.get("fontName", DEFAULT_FONT)
     setup_page(document)
-    setup_styles(document, font_name, TEAL)
+    setup_styles(document, font_name, NAVY)
     add_title_block(document, manifest)
     add_update_log(document, manifest["updateLog"])
-    add_revision_status(document, manifest["revision"])
     add_version_basis(document, manifest.get("versionBasis"))
     add_usage_reminders(document, manifest.get("usageReminders") or [])
     add_common_rules(document, manifest.get("commonRules") or [])
