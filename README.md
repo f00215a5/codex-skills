@@ -219,6 +219,16 @@ CSV：<CSV 檔案路徑>
 
 ## 互動簡報與講稿
 
+第一次製作互動簡報時，設定頁會自動開啟。選好主題和左上角圖示，按「套用並試播」，就能用空白範例比較排版和播放效果。想直接製作，可回覆「這次略過設定」。
+
+| 想做的事 | 在 Codex 輸入 |
+| --- | --- |
+| 開啟設定頁，沿用目前的選擇 | `$slides-generate 我要調整設定` |
+| 試用空白範例，不讀取專案或個人設定 | `$slides-generate 我要試播空白模板` |
+| 儲存個人預設 | 從「播放設定」匯出 `playback.json`，附檔並輸入 `$slides-generate 以後都用這份設定` |
+
+已儲存的偏好會在下次製作時自動套用。若更新後有尚未設定的新選項，Codex 會列出項目，讓你選擇開啟設定頁、沿用預設值或稍後提醒。試播和匯出不會修改個人預設。自訂圖示會包含在播放設定檔中，分享前請先確認。詳見[空白試播與播放設定](plugins/slides-generate/skills/slides-generate/references/trial.md)。
+
 提供專案路徑或系統畫面，說明聽眾和希望解決的問題。若要比較功能改版前後的差異，可以一併指定程式版本或附上範例資料。
 
 ```text
@@ -228,7 +238,7 @@ CSV：<CSV 檔案路徑>
 
 預設交付可離線播放的 `index.html` 和逐頁講稿 `speaker.md`。投影時可點選步驟或分支，閱讀時可放大文字。需要其他格式時可指定 Markdown，或搭配可用的簡報工具製作 PowerPoint。
 
-可指定藍墨朱橙、金黃炭黑、松綠淡杏或暖石灰銅橙等主題。每頁依內容與可用空間試排全寬、分欄或對角配置。單次指定只套用於本次簡報，明確要求「以後都用」才記住偏好。詳見[主題與個人偏好](plugins/slides-generate/skills/slides-generate/references/design.md)。
+可選單一主題，或勾選多款主題在播放時切換。每頁依內容與可用空間試排全寬、分欄或對角配置。自製 SVG 可依主題調整局部配色，或切換已備妥的重繪稿。詳見[主題與個人偏好](plugins/slides-generate/skills/slides-generate/references/design.md)及[自製 SVG 主題版本](plugins/slides-generate/skills/slides-generate/references/artwork.md)。
 
 內建 HTML 和 Markdown 製作工具使用 Python 3.9 以上版本，只需標準函式庫。可參考[範例與主題設定](plugins/slides-generate/skills/slides-generate/references/output.md)。
 

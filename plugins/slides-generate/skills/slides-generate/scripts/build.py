@@ -16,6 +16,9 @@ import zlib
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import preferences
+import branding
+import artwork
+import config_versions as versions
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 COLORS = ("paper", "ink", "muted", "accent", "tint", "rule")
@@ -104,7 +107,7 @@ def svg_value(key, value):
     return re.fullmatch(r"[a-zA-Z0-9.,%+\s-]+", value)
 
 
-def clean_svg(data):
+def clean_svg(data, *, bindings=None):
     require(len(data) <= 2 * 1024 * 1024, "SVG 超過 2 MiB，請簡化圖形")
     try:
         source = data.decode("utf-8-sig").strip()
@@ -124,6 +127,7 @@ def clean_svg(data):
     def copy_node(el, parent=None, depth=0):
         nonlocal count
         count += 1
+        index = count - 1
         require(depth <= 32 and count <= 10000, "SVG 過於複雜，請簡化圖形")
         name = el.tag.removeprefix(prefix)
         require(el.tag.startswith(prefix) and name in SVG_FIELDS, "SVG 僅支援靜態圖形與文字")
@@ -132,6 +136,13 @@ def clean_svg(data):
                     (parent in ("text", "tspan") and name == "tspan")), "SVG 元素層級不支援")
         node = ET.Element(name)
         for key, val in el.attrib.items():
+            if bindings is not None and key in ("data-fill","data-stroke"):
+                attr = key[5:]
+                require(artwork.ROLE.fullmatch(val) and attr in el.attrib and
+                        el.attrib[attr].strip().lower() not in ("none","transparent"),
+                        "SVG 配色標記需有角色與原色")
+                bindings.append((index,attr,val))
+                continue
             require(key in SVG_PAINT or key in SVG_FIELDS[name].split(), f"SVG 不支援 {key} 屬性")
             require(svg_value(key, val.strip()), f"SVG 的 {key} 值不支援")
             node.set(key, val.strip())
@@ -177,7 +188,7 @@ def clean_svg(data):
     return ET.tostring(svg, encoding="utf-8")
 
 
-def load_image(folder, image, role):
+def load_image(folder, image, role, *, bindings=None):
     rel = Path(image)
     require(not rel.drive and not rel.root and ".." not in rel.parts, "圖片請用相對路徑")
     path = (folder / rel).resolve()
@@ -188,7 +199,7 @@ def load_image(folder, image, role):
         return clean_png(path.read_bytes())
     require(role != "screenshot", "操作截圖請先遮蔽並扁平化為 PNG")
     with path.open("rb") as stream:
-        return clean_svg(stream.read(2 * 1024 * 1024 + 1))
+        return clean_svg(stream.read(2 * 1024 * 1024 + 1),bindings=bindings)
 
 
 def image_extension(image):
@@ -273,10 +284,17 @@ def layout_request(page, default=None, override=None):
     return "legacy", "legacy"
 
 
-def check_slide(page, folder, default=None):
-    words(page, "title", "lead", "visual", "say", "cue")
-    for key in ("operate", "wait"):
-        number(page.get(key), key)
+def check_slide(page, folder, default=None, *, blank=False):
+    words(page, "title", "lead")
+    artwork.validate(page,blank)
+    if blank:
+        require(not {"visual", "say", "cue", "operate", "wait"}.intersection(page),
+                "空白模板不可包含講者資料")
+        require("image" not in page or page["image"] == "template-art.svg", "空白模板只使用內建插圖")
+    else:
+        words(page, "visual", "say", "cue")
+        for key in ("operate", "wait"):
+            number(page.get(key), key)
     modes = [k for k in ("cover", "flow", "steps", "choices", "columns", "image") if k in page]
     require(len(modes) == 1, "請選用 cover、flow、steps、choices、columns 或 image 其中一種")
     mode = modes[0]
@@ -306,6 +324,10 @@ def check_slide(page, folder, default=None):
         require(page.get("image_role", "auto") in ("auto", "screenshot", "diagram", "illustration"),
                 "image_role 需為 auto、screenshot、diagram 或 illustration")
         require(page.get("reviewed") is True, "請先人工檢查圖片遮蔽，再設定 reviewed")
+        if "svg_theme" in page:
+            bindings = []
+            image = load_image(folder,page["image"],page["image_role"],bindings=bindings)
+            return artwork.Drawing(image,bindings,folder)
         return load_image(folder, page["image"], page.get("image_role"))
     if mode == "columns":
         cols = listing(page[mode], mode)
@@ -329,7 +351,7 @@ def check_slide(page, folder, default=None):
     return None
 
 
-def check(data, folder):
+def check(data, folder, *, blank=False):
     words(data, "title", "label")
     if "layout_default" in data:
         require(data["layout_default"] in LAYOUTS, "layout_default 只接受 standard、split、diagonal 或 auto")
@@ -341,7 +363,7 @@ def check(data, folder):
     for i, page in enumerate(listing(data.get("slides"), "slides"), 1):
         try:
             require(isinstance(page, dict), "每頁需為物件")
-            image = check_slide(page, folder, data.get("layout_default"))
+            image = check_slide(page, folder, data.get("layout_default"), blank=blank)
             if image:
                 images[i] = image
         except ValueError as exc:
@@ -391,18 +413,23 @@ def density(page):
 
 
 def style_config(path=None):
-    config = load(ASSETS / "themes.json")
+    config = preferences.read_json(ASSETS / "themes.json")
+    versions.read_version(config, versions.STYLE, "內建配色")
     themes = config["themes"]
     typography = config["typography"]
     if path:
-        custom = load(path)
-        require(set(custom) <= {"default", "themes", "typography"} and isinstance(custom.get("themes", {}), dict),
-                "設定只接受 default、themes 與 typography")
+        custom = preferences.read_json(Path(path))
+        version = versions.read_version(custom, versions.STYLE, "配色設定", unversioned=True)
+        require(set(custom) <= {"version", "plugin_version", "default", "themes", "typography"}
+                and isinstance(custom.get("themes", {}), dict), "配色設定含有不支援的欄位或主題格式錯誤")
         ratios = custom.get("typography", {})
         require(isinstance(ratios, dict) and set(ratios) <= set(typography), "字級欄位有誤")
         typography.update(ratios)
         for key, values in custom.get("themes", {}).items():
             require(isinstance(values, dict), "主題需為物件")
+            if not version and "scale" in values:
+                values = {k: v for k, v in values.items() if k != "scale"}
+                print("已略過停用的 scale，字級使用 typography。", file=sys.stderr)
             merged = themes.get(key, {}).copy()
             # A legacy single-colour override must still reach its dependent surfaces.
             for role in STATUS:
@@ -419,8 +446,8 @@ def style_config(path=None):
     return config
 
 
-def style_options(path, selected):
-    config = style_config(path)
+def style_options(path, selected, *, settings=None, include=None):
+    config = settings if settings is not None else style_config(path)
     themes, typography = config["themes"], config["typography"]
     selected = selected or config["default"]
     require(isinstance(selected, str) and selected in themes, "找不到指定主題")
@@ -430,26 +457,24 @@ def style_options(path, selected):
         require(lo <= number(typography.get(k), k) <= hi, f"typography.{k} 需介於 {lo} 和 {hi}")
     ratios = ";".join(f"--{k}-ratio:{typography[k]}" for k in ranges)
     css, options = [":root{" + ratios + "}"], []
-    for key, theme in themes.items():
+    for key in (include if include is not None else themes):
+        require(key in themes, "找不到指定主題")
+        theme = themes[key]
         require(re.fullmatch("[a-z][a-z0-9-]*", key), "主題 ID 請用小寫英文、數字與連字號")
         words(theme, "label", "font", *COLORS)
-        require(set(theme) <= {"label", "font", "scale", "motif", "body_font", "body_weight",
+        require(set(theme) <= {"label", "font", "motif", "body_font", "body_weight",
                                *COLORS, *STATUS, *ROLE_COLORS}, "主題屬性有誤")
         face, weight = theme.get("body_font", "system"), theme.get("body_weight", 400)
         require(face in ("noto", "system") and type(weight) is int and 300 <= weight <= 700,
                 "body_font 需為 noto 或 system，body_weight 需為 300 至 700 的整數")
         motif = theme.get("motif", "plain")
         require(motif in ("folio", "grove", "pulse", "poster", "plain"), "封面圖形設定有誤")
-        require(theme["font"] in FONTS and .85 <= number(theme.get("scale", 1), "scale") <= 1.25,
-                "字型或字級比例有誤")
-        if "scale" in theme:
-            print("舊版 scale 已停用，請用 typography 統一設定各主題的字級。", file=sys.stderr)
+        require(theme["font"] in FONTS, "字型有誤")
         colors = {k: theme[k] for k in (*COLORS, *STATUS, *ROLE_COLORS) if k in theme}
         require(all(isinstance(v, str) and re.fullmatch("#[0-9a-fA-F]{6}", v) for v in colors.values()),
                 "色碼須用 #RRGGBB")
         # Legacy custom themes have no state palette. Choose a light/dark baseline by background.
-        rgb = bytes.fromhex(theme["paper"][1:])
-        light = sum(c*w for c, w in zip(rgb, (.213, .715, .072))) >= 128
+        light = artwork.tone(theme["paper"]) == "light"
         palette = themes["paper" if light else "night"]
         props = [f"--{k}:{colors[k]}" for k in COLORS]
         props.append("--signal:" + colors.get("signal", colors["accent"]))
@@ -530,10 +555,14 @@ def flow_html(flow):
     return ''.join(out) + '</figure>'
 
 
-def panel(page, image):
+def panel(page, image, themes=None):
     if "flow" in page:
         return flow_html(page["flow"])
     if image:
+        art, sources = "", ""
+        if isinstance(image,artwork.Drawing):
+            art,sources = artwork.sources(page,image,themes or {},load_image,clean_svg)
+            image = image.base
         b64 = base64.b64encode(image).decode("ascii")
         if image_extension(image) == "svg":
             svg = ET.fromstring(image)
@@ -550,8 +579,11 @@ def panel(page, image):
         if zoom is True or (zoom == "auto" and role != "illustration"):
             auto = "" if zoom is True else ' hidden data-auto'
             control = f'<button class="zoom" type="button" aria-haspopup="dialog"{auto}>放大畫面</button>'
-        return (f'<figure {frame}><img width="{max(1,round(width))}" height="{max(1,round(height))}" '
-                f'src="data:image/{mime};base64,{b64}" alt="{e(page["alt"])}">{control}</figure>')
+        tag = (f'<img width="{max(1,round(width))}" height="{max(1,round(height))}" '
+               f'src="data:image/{mime};base64,{b64}" alt="{e(page["alt"])}">')
+        if sources:
+            tag = f'<picture>{sources}{tag}</picture>'
+        return f'<figure {frame}{art}>{tag}{control}</figure>'
     if "steps" in page:
         steps = "".join(f'<li><strong>{e(v["label"])}</strong><span>{e(v["detail"])}</span></li>'
                         for v in page["steps"])
@@ -625,11 +657,22 @@ def layout_advice(slides, default=None, override=None, first=1):
     return "\n".join(notes)
 
 
-def audience_html(data, images, config, theme, mode="projection", size=125, *, override=None):
+def audience_html(data, images, config, theme, mode="projection", size=125, *, override=None,
+                  playback=None, blank=False, open_settings=False):
     require(override is None or override in LAYOUTS, "本次指定的版型不支援")
     require(mode in preferences.MODE_VALUES and type(size) is int and size in preferences.SIZE_VALUES,
             "啟動模式或閱讀字級不支援")
-    selected, css, options = style_options(config, theme)
+    design = style_config(config)
+    catalog = design["themes"]
+    chosen = playback.get("themes") if playback else None
+    if chosen is not None:
+        require(theme in chosen and all(k in catalog for k in chosen), "請確認可用主題包含開啟時的主題，並載入必要的色票")
+    # Only the editable trial needs the entire catalog. The actual audience
+    # deck compiles selected theme definitions and their cover graphics once.
+    include = list(catalog) if blank or chosen is None else chosen
+    selected, css, options = style_options(config, theme, settings=design, include=include)
+    art_themes = {key:catalog[key] for key in include}
+    motifs = {catalog[k].get("motif","plain") for k in include}
     sections, index = [], []
     for i, page in enumerate(data["slides"], 1):
         title = e(page["title"].replace("\n", ""))
@@ -639,12 +682,20 @@ def audience_html(data, images, config, theme, mode="projection", size=125, *, o
         candidate, basis = layout_candidate(page)
         if page.get("cover"):
             art = (ASSETS / "covers.html").read_text(encoding="utf-8")
+            if len(include) < len(catalog):
+                art = re.sub(r'(?ms)^    <g class="([a-z]+)"[^>]*>.*?^    </g>\s*?(?=\n|$)',
+                             lambda m: m[0] if m[1] in motifs else "", art)
+            if blank:
+                heading += ('<button id="start" type="button">開始試播'
+                            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>')
             body = f'<div class="cover"><div>{heading}</div>{art}</div>'
         else:
-            content = panel(page, images.get(i))
+            content = panel(page, images.get(i), art_themes)
             layout = candidate if requested == "auto" else requested
-            if layout in ("split", "diagonal"):
-                body = (f'<div class="{layout}"><div class="intro">{heading}</div>'
+            # Keep the same nodes and selection when the trial changes layout.
+            if layout in ("split", "diagonal") or (blank and candidate in ("split", "diagonal")):
+                wrapper = "" if layout == "standard" else layout
+                body = (f'<div class="{wrapper}"><div class="intro">{heading}</div>'
                         f'<div class="subject">{content}</div></div>')
             else:
                 body = heading + content
@@ -656,6 +707,33 @@ def audience_html(data, images, config, theme, mode="projection", size=125, *, o
                  MODE=mode, SIZE=str(size), STYLES=(ASSETS / "styles.css").read_text(encoding="utf-8"),
                  OPTIONS=options, COUNT=str(len(index)), INDEX="".join(index), PAGES="\n".join(sections),
                  EXAMPLE='<span class="example">虛構示例</span>' if data["example"] else "")
+    behavior = {key: playback.get(key, True) if playback else True for key in PLAYBACK_SWITCHES}
+    icon = playback.get("icon","arrow") if playback else "arrow"
+    parts.update(ICON=branding.mark(icon), THEMEHIDDEN=" hidden" if len(include)==1 else "")
+    parts.update(BEHAVIOR=json.dumps(behavior), STUDIO="", SETTINGS="", CONTROLS="", TRIAL="")
+    if blank:
+        parts["STYLES"] += "\n" + (ASSETS / "trial.css").read_text(encoding="utf-8")
+        parts["ICON"] = '<button id="brand-button" type="button" aria-label="設定左上角圖示" title="設定左上角圖示">' + parts["ICON"] + '</button>'
+        marks = "".join(f'<button type="button" data-mark="{key}" title="{title}" aria-label="{title}">{branding.mark(key)}</button>'
+                        for key, (title, _) in branding.MARKS.items())
+        chips = "".join(f'<label class="chip"><input type="checkbox" value="{key}">'
+                        f'<span class="samples" aria-hidden="true" style="--a:{catalog[key]["accent"]};--b:{catalog[key].get("signal",catalog[key]["ink"])};--c:{catalog[key]["paper"]}"></span>'
+                        f'<span>{e(catalog[key]["label"])}</span></label>' for key in include)
+        parts["SETTINGS"] = (ASSETS / "trial.html").read_text(encoding="utf-8").replace("<!--icons-->", marks).replace("<!--themes-->", chips)
+        parts["CONTROLS"] = ('<button id="customize" type="button" aria-haspopup="dialog">主題與圖示</button>'
+                             '<button id="preferences" type="button" aria-haspopup="dialog">'
+                             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/>'
+                             '<circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg>播放設定</button>')
+        parts["TRIAL"] = ('<div id="compare"><label>內頁排版<select id="layout" aria-describedby="layout-note">'
+                          '<option value="auto">依內容自動安排</option><option value="standard">每頁都用全寬</option>'
+                          '</select></label><output id="actual"></output>'
+                          '<button id="layout-help" aria-label="查看排版圖解" title="查看排版圖解" aria-haspopup="dialog">?</button></div>')
+        setup = versions.stamp(dict(first_run=playback["first_run"], themes=chosen or include, icon=icon),
+                               versions.PLAYBACK)
+        parts["STUDIO"] = ("const openSettings=" + json.dumps(open_settings) + ";\n" +
+                           "const setup=" + json.dumps(setup).replace("<", "\\u003c") +
+                           ";\nconst releasePattern=" + json.dumps(versions.RELEASE_PATTERN) + ";\n" +
+                           (ASSETS / "trial.js").read_text(encoding="utf-8"))
     template = (ASSETS / "deck.html").read_text(encoding="utf-8")
     return re.sub(r"@@([A-Z]+)@@", lambda m: parts[m[1]], template)
 
@@ -705,7 +783,7 @@ def audience_md(data, images):
             lines.append(row("---:" if j in p.get("numeric", []) else "---" for j in range(len(p["columns"]))))
             lines.extend(row(map(md, r)) for r in p["rows"])
         elif i in images:
-            lines.append(f'![{md(p["alt"])}](page-{i:02}.{image_extension(images[i])})')
+            lines.append(f'![{md(p["alt"])}](page-{i:02}.{image_extension(artwork.base_image(images[i]))})')
         else:
             for n, v in enumerate(p["steps"], 1):
                 lines.append(f'{n}. **{md(v["label"])}**　{md(v["detail"])}')
@@ -739,11 +817,46 @@ def rehearsal(data):
     return "\n".join([title, "", summary, "", "依字數估計，實際時間以彩排為準。"] + lines) + "\n", summary
 
 
+PLAYBACK_SWITCHES = ("keep_selection", "keyboard", "progress")
+
+
+def load_playback(path, *, config=None):
+    """Load portable display settings without opening a presentation or a user profile."""
+    value = preferences.read_json(path)
+    fields = {"version", "theme", "mode", "size", "layout_default", *PLAYBACK_SWITCHES}
+    version = versions.read_version(value, versions.PLAYBACK, "播放設定")
+    if version >= 2:
+        fields.update(("first_run","themes","icon"))
+    if version == versions.PLAYBACK:
+        fields.add("plugin_version")
+    require(set(value) == fields,
+            "播放設定欄位不符，請使用空白試播匯出的 playback.json")
+    require(isinstance(value["theme"], str) and preferences.THEME_ID.fullmatch(value["theme"]),
+            "播放設定的主題代號無效")
+    require(value["mode"] in preferences.MODE_VALUES and type(value["size"]) is int
+            and value["size"] in preferences.SIZE_VALUES, "播放設定的模式或閱讀倍率無效")
+    require(value["layout_default"] in ("auto", "standard"), "播放版面只接受 auto 或 standard")
+    for key in PLAYBACK_SWITCHES:
+        require(type(value[key]) is bool, f"{key} 需使用 true 或 false")
+    if version == 1:
+        themes = list(style_config(config)["themes"])
+        require(value["theme"] in themes, "舊播放設定的主題不在可用色票中，請提供對應的配色檔")
+        return versions.stamp(dict(value, first_run=False, themes=themes, icon="arrow"), versions.PLAYBACK)
+    keys = value["themes"]
+    require(type(value["first_run"]) is bool, "first_run 需使用 true 或 false")
+    require(isinstance(keys,list) and keys and all(isinstance(k,str) and preferences.THEME_ID.fullmatch(k) for k in keys)
+            and len(set(keys)) == len(keys) and value["theme"] in keys, "主題清單不可空白、重複或缺少開啟時的主題")
+    branding.validate_icon(value["icon"])
+    return versions.stamp(value, versions.PLAYBACK) if version < versions.PLAYBACK else value
+
+
 def initial_display(args, state=None):
     if state is None:
         state = (preferences.DEFAULT_PREFERENCES if args.no_profile
                  else preferences.resolve(args.profile))
-    external = load(args.config) if args.config else {}
+    external = preferences.read_json(Path(args.config)) if args.config else {}
+    if args.config:
+        versions.read_version(external, versions.STYLE, "配色設定", unversioned=True)
     theme = args.theme or external.get("default", state["theme"])
     require(isinstance(theme, str) and theme, "主題名稱不可空白")
     return theme, args.mode or state["mode"], args.size or state["size"]
@@ -751,7 +864,9 @@ def initial_display(args, state=None):
 
 def display_arguments(ap):
     ap.add_argument("--theme")
-    ap.add_argument("--config", default=os.environ.get("SLIDES_GENERATE_CONFIG"))
+    ap.add_argument("--themes", help="指定要包含的主題，使用逗號分隔，只有一款時固定使用該主題")
+    ap.add_argument("--icon", choices=(*branding.MARKS, "none"), help="指定左上角圖示")
+    ap.add_argument("--config", help="指定主題配色與字級檔")
     profile = ap.add_mutually_exclusive_group()
     profile.add_argument("--profile", type=Path, help="改讀指定的操作偏好")
     profile.add_argument("--no-profile", action="store_true", help="本次不讀個人操作偏好")
@@ -761,7 +876,9 @@ def display_arguments(ap):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("input", type=Path)
+    ap.add_argument("input", type=Path, nargs="?")
+    ap.add_argument("--template", action="store_true", help="只用內建佔位資料生成空白互動模板及播放設定")
+    ap.add_argument("--playback", type=Path, help="套用試播匯出的 playback.json，不修改個人偏好")
     ap.add_argument("--out", required=True, type=Path, help="請指定新的輸出目錄")
     ap.add_argument("--format", choices=("html", "md"), default="html")
     display_arguments(ap)
@@ -770,22 +887,65 @@ def main():
     ap.add_argument("--preview", type=int, help="只試排指定頁，頁次從 1 開始")
     args = ap.parse_args()
     try:
-        data = load(args.input)
+        require(bool(args.input) != args.template, "請指定簡報輸入，或單獨使用 --template")
+        require(not args.template or (args.format == "html" and args.preview is None and
+                args.layout is None and args.profile is None), "空白模板限 HTML，不能指定實稿試排、覆蓋版型或個人檔")
+        require(not args.playback or (args.format == "html" and args.profile is None),
+                "--playback 限 HTML，不能同時指定 --profile")
+        if args.config is None and not (args.template or args.playback):
+            args.config = os.environ.get("SLIDES_GENERATE_CONFIG")
+        preset = None
+        if args.template or args.playback:
+            preset = load_playback(args.playback or ASSETS / "playback.json", config=args.config)
+        data = load(ASSETS / "template.json" if args.template else args.input)
+        require(args.format=="html" or (args.themes is None and args.icon is None), "主題清單與圖示只用於 HTML")
         require(args.format == "html" or args.layout is None, "--layout 僅適用於 HTML")
         if args.preview is not None:
             pages = listing(data.get("slides"), "slides")
             require(1 <= args.preview <= len(pages), "試排頁次超出範圍")
             data = dict(data, slides=[pages[args.preview-1]], required_flows=[])
             print(f"單頁試排，原稿第 {args.preview} 頁。時間僅供試排。")
-        images = check(data, args.input.resolve().parent)
+        images = check(data, ASSETS if args.template else args.input.resolve().parent, blank=args.template)
+        if not preset and args.format == "html" and not args.no_profile:
+            preset = preferences.resolve(args.profile)
+        if preset and "layout_default" in preset:
+            # Validate the original page contract first. A full-width trial may
+            # temporarily suppress a valid diagonal page with clear_corner.
+            data = dict(data, layout_default=preset["layout_default"])
         if not any("flow" in p for p in data["slides"]):
             print("未使用原生圖解。有流程、分支、交接或資料變化時請核對圖解與講稿。", file=sys.stderr)
-        script, summary = rehearsal(data)
-        files = {} if args.audience_only else {"speaker.md": script}
+        if args.template:
+            files, summary = {}, "已建立空白互動模板 index.html 和播放設定 playback.json。"
+        else:
+            script, summary = rehearsal(data)
+            files = {} if args.audience_only else {"speaker.md": script}
         if args.format == "html":
-            files["index.html"] = audience_html(data, images, args.config, *initial_display(args), override=args.layout)
+            if args.playback and args.theme is None and args.themes is None:
+                args.theme = preset["theme"]
+            theme, mode, size = initial_display(args, preset)
+            preset = dict(preset or {})
+            if args.themes is not None:
+                chosen = [k.strip() for k in args.themes.split(",")]
+                require(all(chosen) and len(set(chosen)) == len(chosen), "請指定一個或多個不同的主題")
+                if theme not in chosen and args.theme is None:
+                    theme = chosen[0]
+                preset["themes"] = chosen
+            elif preset.get("themes") and theme not in preset["themes"]:
+                preset["themes"] = [theme] if len(preset["themes"]) == 1 else [*preset["themes"],theme]
+            if args.icon:
+                preset["icon"] = args.icon
+            if not args.template and preset.get("first_run") and "themes" not in preset:
+                preset["themes"] = [theme]
+            files["index.html"] = audience_html(data, images, args.config, theme, mode, size,
+                                                override=args.layout, playback=preset,
+                                                blank=args.template and not args.audience_only)
+            if args.template and args.audience_only:
+                summary = "已建立純播放的空白範例和播放設定，未加入設定介面。"
+            if args.template:
+                exported = versions.stamp(dict(preset, theme=theme, mode=mode, size=size), versions.PLAYBACK)
+                files["playback.json"] = json.dumps(exported, ensure_ascii=False, indent=2) + "\n"
             advice = layout_advice(data["slides"], data.get("layout_default"), args.layout, args.preview or 1)
-            if advice:
+            if advice and not args.template:
                 print(advice, file=sys.stderr)
             for i, page in enumerate(data["slides"], 1):
                 characters, alerts = density(page)
@@ -793,7 +953,9 @@ def main():
         else:
             require(not (args.theme or args.mode or args.size or args.profile), "Markdown 不套用 HTML 主題或操作偏好")
             files["slides.md"] = audience_md(data, images)
-            files.update({f"page-{i:02}.{image_extension(b)}": b for i, b in images.items()})
+            for i, image in images.items():
+                b = artwork.base_image(image)
+                files[f"page-{i:02}.{image_extension(b)}"] = b
         args.out.mkdir(parents=True, exist_ok=False)
         for name, body in files.items():
             (args.out / name).write_bytes(body if isinstance(body, bytes) else body.encode("utf-8"))

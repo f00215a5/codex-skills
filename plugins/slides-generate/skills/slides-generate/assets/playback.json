@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "plugin_version": "0.4.0",
+  "first_run": true,
+  "themes": ["folio"],
+  "icon": "arrow",
+  "theme": "folio",
+  "mode": "projection",
+  "size": 125,
+  "layout_default": "auto",
+  "keep_selection": true,
+  "keyboard": true,
+  "progress": true
+}

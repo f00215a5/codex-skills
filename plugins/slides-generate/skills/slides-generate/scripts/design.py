@@ -8,6 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import config_versions as versions
 
 
 def brief(theme, spec, note, typography):
@@ -39,6 +40,7 @@ def brief(theme, spec, note, typography):
         '畫圖前逐頁選版。新 HTML 稿設定 layout_default 為 auto，需要例外才在單頁填 layout。表格預設全寬，兩欄文字表也要方便逐列核對。左側說明可獨立閱讀、右側表格僅作輔助時，可指定 split。泳道和多方數值比較用全寬 standard，短流程和選項可試分欄，單一主圖可試 diagonal。自製向量圖左上有透明留白時，可讓短標題與主圖共用高度，先確認文字與圖形互不遮擋。對照全寬後，主圖有放大且保留原本的閱讀順序才採用。每頁只強調一項操作或結果。箭身和轉折比格線醒目，箭頭清楚指向下一步，切換選項時維持對照位置。'
         '圖表以文字、符號及顏色共同標示狀態。原始系統截圖保持原色。', "",
         '大面積底色優先用低彩度色。靜態分組先用留白、對齊或細線，SVG 內的結果底板也要檢查。自製插圖按物件選用協調的輔助色，同一物件跨頁保持一致。'
+        '可編輯的自製圖先保留原尺寸，依實際底色局部調色。仍不清楚再重繪或補局部底板，最後才移位縮圖。'
         '把最醒目的標示留給當前操作或主要結果。暗底降低次要框線亮度，保留文字和焦點對比。', "",
         '依本頁最長的結果與提示預留空間，切換時保持標題與按鈕位置。整頁無提示時不留提示區。', "",
         *details, "", note["avoid"], ""
@@ -62,6 +64,7 @@ def render(args):
             note.update(kind="自訂配色", use="指定版型", brief="沿用指定色票，標題與圖說依同一條基線對齊。",
                         avoid="以設定檔的實際色碼為準，切換後核對文字、背景、焦點與狀態。")
         config = dict(default=key, themes={key:spec}, typography=themes["typography"])
+        config = versions.stamp(config, versions.STYLE)
         style = json.dumps(config, ensure_ascii=False, indent=2) + "\n"
         text = brief(key, spec, note, themes["typography"])
         if not args.theme or key == args.theme:

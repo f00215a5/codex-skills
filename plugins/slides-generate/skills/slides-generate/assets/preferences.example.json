@@ -1,5 +1,8 @@
 {
-  "version": 1,
+  "version": 3,
+  "plugin_version": "0.4.0",
+  "settings_revision": 2,
+  "first_run": true,
   "theme": "folio",
   "mode": "projection",
   "size": 125

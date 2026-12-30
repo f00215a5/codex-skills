@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build
+import config_versions as versions
 import preferences
 
 
@@ -98,6 +99,7 @@ class DesignTest(unittest.TestCase):
         for key, spec in build.style_config()["themes"].items():
             base = folder/"styles"/key
             style = build.load(base/"style.json")
+            self.assertEqual((style["version"], style["plugin_version"]), (1, versions.WRITER))
             self.assertEqual(style["themes"][key], spec)
             self.assertEqual(style["default"], key)
             self.assertIn(spec["paper"], (base/"design.md").read_text(encoding="utf8"))
@@ -145,14 +147,15 @@ class DesignTest(unittest.TestCase):
             build.check_slide(dict(title="標題",lead="說明",cover=True,layout="diagonal",visual="封面",say="口述",cue="提示",operate=0,wait=0),self.work)
 
 
-    def test_existing_preview_value_does_not_interrupt_or_disappear(self):
+    def test_retired_preview_is_removed_on_save(self):
         ref = self.work/"pref.json"
-        ref.write_text(json.dumps(dict(preferences.DEFAULT_PREFERENCES,theme="pulse",preview="always")),encoding="utf8")
+        ref.write_text(json.dumps(dict(version=1,theme="pulse",mode="projection",size=125,preview="always")),encoding="utf8")
         self.run_tool("preferences","save","--from",ref)
+        self.assertNotIn("preview",build.load(self.record))
         self.assertIn("--paper:#CDC9C3",self.render("實稿"))
         ref.write_text(json.dumps(dict(preferences.DEFAULT_PREFERENCES,size=150,theme="pulse")),encoding="utf8")
         self.run_tool("preferences","save","--from",ref,"--replace")
-        self.assertEqual(build.load(self.record)["preview"],"always")
+        self.assertNotIn("preview",build.load(self.record))
         self.assertEqual(build.load(self.record)["size"],150)
         self.assertNotIn("preview",build.load(build.ASSETS/"preferences.example.json"))
 
@@ -168,7 +171,8 @@ class DesignTest(unittest.TestCase):
         self.assertIn('data-theme="poster"',self.render("二"))
         override = self.render("三","--theme","grove","--mode","projection","--size","125")
         self.assertIn('data-theme="grove" data-mode="projection" data-reader-size="125"',override)
-        self.assertEqual(build.load(self.record),state)
+        self.assertEqual(build.load(self.record),dict(preferences.DEFAULT_PREFERENCES,theme="pulse",
+                                                      mode="reading",size=175,first_run=False,settings_revision=1))
         self.env.pop("SLIDES_GENERATE_CONFIG")
         self.assertEqual(self.render("四"),self.render("一重開"))
         self.assertIn('data-theme="folio"',self.render("五","--no-profile"))

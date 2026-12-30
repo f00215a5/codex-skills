@@ -1,0 +1,83 @@
+{
+  "title": "互動簡報模板｜主題與圖示",
+  "label": "空白試播",
+  "example": false,
+  "layout_default": "auto",
+  "slides": [
+    {
+      "cover": true,
+      "title": "互動簡報模板",
+      "lead": "翻到下一頁，試用步驟、分支與選項。"
+    },
+    {
+      "title": "步驟切換",
+      "lead": "點選步驟，查看目前的位置。",
+      "flow": {
+        "kind": "linear",
+        "items": [
+          {"label": "起點", "detail": "開始前的準備"},
+          {"label": "操作", "detail": "目前要做的事"},
+          {"label": "完成", "detail": "核對操作結果"}
+        ]
+      }
+    },
+    {
+      "title": "條件分支",
+      "lead": "選擇條件，查看流程的去向。",
+      "flow": {
+        "kind": "decision",
+        "start": "判斷條件",
+        "end": "下一步",
+        "items": [
+          {"label": "條件 A", "action": "繼續流程", "status": "success", "detail": "已符合條件，可直接進入下一步。"},
+          {"label": "條件 B", "action": "暫時等候", "status": "waiting", "detail": "條件尚未齊備，補齊後再進入下一步。"},
+          {"label": "條件 C", "action": "停在這裡", "stop": true, "status": "error", "detail": "這條路徑在此結束，無法進入下一步。"}
+        ]
+      }
+    },
+    {
+      "title": "選項與結果",
+      "lead": "切換選項，比較同一位置的標題與說明。",
+      "question": "選擇一種內容",
+      "choices": [
+        {"label": "選項 A", "action": "簡短結果", "result": "這裡顯示第一種結果。"},
+        {"label": "選項 B", "action": "補充說明", "result": "第二種結果會多顯示一段文字，說明選取後的變化。"},
+        {"label": "選項 C", "action": "例外情況", "result": "這裡說明例外發生的原因和下一個動作。"}
+      ]
+    },
+    {
+      "title": "角色交接",
+      "lead": "沿著箭頭選取步驟，看看工作交到誰手上。",
+      "flow": {
+        "kind": "lanes",
+        "items": [
+          {"role": "角色 A", "label": "準備"},
+          {"role": "角色 B", "label": "接手"},
+          {"role": "角色 B", "label": "回覆"},
+          {"role": "角色 A", "label": "確認"}
+        ]
+      }
+    },
+    {
+      "title": "欄位對照",
+      "lead": "試著放大閱讀，核對欄名和每一列的數字。",
+      "columns": ["項目", "欄位說明", "數值 A", "數值 B"],
+      "rows": [
+        ["項目一", "簡短文字", "00.00", "000.00"],
+        ["項目二", "較長的補充說明", "000.00", "0.00"],
+        ["項目三", "備註文字", "0.00", "00.00"]
+      ],
+      "numeric": [2, 3]
+    },
+    {
+      "title": "圖文配置",
+      "lead": "切換版面，比較主圖的大小和留白。",
+      "image": "template-art.svg",
+      "alt": "由左下往右上排列的三組幾何插圖，保留左上方的標題空間。",
+      "image_role": "illustration",
+      "clear_corner": true,
+      "zoom": false,
+      "reviewed": true
+    }
+  ]
+}
