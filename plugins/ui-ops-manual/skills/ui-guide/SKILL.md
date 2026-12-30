@@ -7,10 +7,20 @@ description: Use when creating or revising a system UI 操作說明書, user man
 
 建立可操作、可驗證的系統 UI 說明書。先確認畫面範圍與預設模板；用實機和來源證據描述畫面，而不是猜測控制項或後續影響。
 
-## 操作文字（測試規範）
+## 審核工作分配
 
-首次撰寫或修訂操作文字前，閱讀 [references/manual-writing-standard.md](references/manual-writing-standard.md)（writing-pilot-20261013.2）。正文面向一般系統操作者，先用畫面名稱與日常用語說明操作、條件、選項與計算影響，必要業務詞首次短解釋，UI 原文照保留；代理試作、未儲存／未執行狀態、工具、hash、人工 pending 與 QA 限制留在 QA／交付說明，draft 只在檔名或交付說明標示，除非有證據且對讀者有用，不寫入正文。計算順序用白話，必要才用簡單數字例子，避免大量公式符號、英文變數與程式術語，不遺失條件或改變公式。起草後回查抽象措辭、計算選項的適用條件／影響／順序／未命中與未填退回，並保留必要警告；不為具體而補造事實。將原句、問題、修正或保留理由記入既有 finding ledger，不要求每句紀錄、不增加 schema 或 review 輪次；改寫後查條件、順序、否定與數值，建置後讀回真正 DOCX 的正文、表格與圖說。此規範不改變本版取證、隱碼與渲染能力。
+- 預覽用 `annotate.py draw --defer-pixels --provenance-output <file>`。檢視後以 `annotate.py check --require-approved` 檢查狀態，凍結時以 `validate_screenshot_manifest.py --verify-annotation-output --require-coordinate-provenance` 唯一執行正式像素驗證。將繪製紀錄路徑填入 manifest 的 annotationProvenance，確認 annotation_output.status 與 manifest_status 均為 pass，核對父圖、輸出、座標、工具與輸入 hash。任一變更重驗。未核對不得建置。單獨使用 draw 仍預設自行驗證。僅支援紅框 #D64545，其他顏色需求先說明限制，不能以文件主色代替。
+- 以 [審核清單](references/independent-delivery-review.md) 與 scripts/review_checklist.py 整理證據。製作者自查，獨立審閱者直接核對同一份成品並判斷，每項結論只填一次。四類彙整不另開審核輪次。缺證據或無獨立審閱者時保留待審。
 
+## 操作文字與預設配色
+
+首次撰寫或修訂操作文字前，閱讀 [references/manual-writing-standard.md](references/manual-writing-standard.md)（writing-0.7.0）。用畫面原名說明一般使用者在哪裡做、會看到什麼、要查哪個欄位。依序連讀標題、步驟、表格、圖說和結果，刪去重複結論與說教。計算先用白話，保留條件、順序、否定、數值和必要警告。未知限制只記在 QA，缺少必要依據須補查或保留待審。實際介面文字照錄。沿用既有 finding ledger 與審核項目。
+
+預設採海軍藍。主標題、副標題、章節標題、圖說與表頭文字用 #173F70，表頭底色用 #D8E8FA，使用提醒及必要的重點底色用 #EEF5FD。正文深色，表格仍依可用內容區置中。保留系統畫面的原色。截圖上的操作框、編號底色與游標沿用紅色 #D64545，不得套用文件主色。既有文件或指定版型有配色要求時記錄差異。
+
+兩版使用同一套文字規則與 [DOCX 建置器](scripts/build_docx.py)。各自安裝即可使用。含圖步驟分別撰寫操作文字和圖說。舊稿只填 `caption` 時，修訂前先將操作改放 `action`。比較兩種驗證方式時，先依完整版規範確認一份文稿、圖說、隱碼圖及版面，建置一次並記錄 DOCX 的 SHA-256。兩版對這份檔案分別驗證，不改稿或重建第二份。共同的文字判讀只做一次，逐版保留各自的驗證證據。若改稿，重新建置並同步更新兩版受影響的檢查。單獨使用輕量版時仍依本版流程，不需要完整版或渲染器。
+
+文件版本、日期與本次修改內容只列在「更新紀錄」。每次修訂在同一張表新增一列，保留既有歷史。建置清單以 `updateLog` 為準，舊清單的 `revision` 不另輸出。
 
 ## 產製路由與必要 gate
 
@@ -29,7 +39,7 @@ description: Use when creating or revising a system UI 操作說明書, user man
 
 每張圖片的 raw／redacted／annotated 路徑、source SHA、capture state、座標與狀態，統一依 [references/screenshot-manifest.md](references/screenshot-manifest.md) 保存。使用者在目前任務已接受預設或明示略過範圍確認時，沿用該確認，不重複詢問同一授權。
 
-QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版次為 `0.6.0`；本機安裝若有 build suffix，以 plugin manifest 完整版本為準）、實際讀過的相對 reference 路徑與適用 schema 版次；依 [references/incremental-qa-workflow.md](references/incremental-qa-workflow.md) 維護唯一累積 finding ledger、案例矩陣、唯一 inventory、資產凍結／checkpoint 與失效依賴，並分開記錄各 QA phase 的 active／等待時間與返工原因。並行區段只計一次共享 wall time，不把等待重複加到工作時間；這些是觀測紀錄，不是硬性時間配額。每次 review 都保留前一輪未解缺陷清單，將新 findings 合併追蹤，優先修正阻擋項並記錄修正證據；不影響主要流程的措辭精緻度、次要欄位深度或輕微美觀可附 reason／evidence 記為 accepted limitation，不反覆退回，不能只以最後一則訊息取代歷史缺陷。
+QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版次為 `0.7.0`；本機安裝若有 build suffix，以 plugin manifest 完整版本為準）、實際讀過的相對 reference 路徑與適用 schema 版次；依 [references/incremental-qa-workflow.md](references/incremental-qa-workflow.md) 維護唯一累積 finding ledger、案例矩陣、唯一 inventory、資產凍結／checkpoint 與失效依賴，並分開記錄各 QA phase 的 active／等待時間與返工原因。並行區段只計一次共享 wall time，不把等待重複加到工作時間；這些是觀測紀錄，不是硬性時間配額。每次 review 都保留前一輪未解缺陷清單，將新 findings 合併追蹤，優先修正阻擋項並記錄修正證據；不影響主要流程的措辭精緻度、次要欄位深度或輕微美觀可附 reason／evidence 記為 accepted limitation，不反覆退回，不能只以最後一則訊息取代歷史缺陷。
 
 ## 新任務第一輪回覆（強制）
 
@@ -48,7 +58,7 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 > 3. **目標畫面**：請提供 URL／路徑清單或上傳清單；不自行猜測畫面範圍。
 > 4. **交付**：請確認文件名稱、初始版本與交付資料夾。
 > 5. **截圖與操作流程**：每個畫面預設包含側邊欄入口與到達路徑、主要操作流程、如何操作介面，以及介面選項說明。
-> 6. **UI 說明**：預設說明每個可互動的欄位、icon、按鈕與可見狀態；每個填入欄位附欄位定義、是否必填與參數限制。
+> 6. **UI 說明**：預設說明每個可互動的欄位、icon、按鈕與可見狀態；每個填入欄位附欄位定義、是否必填與已查證的參數限制。
 > 7. **互動標註**：每個明確點擊或輸入動作，預設以紅色方框和編號標示，必要時加游標 icon 指向目標。
 > 8. **成功影響與驗證**：預設說明資料異動後的影響與檢核方式；若有 `word-render`，採用 Word-first 渲染驗證。
 > 請回覆「接受預設」或逐項告訴我修改內容。
@@ -73,7 +83,7 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 | 後端 repository | 可選 | 是否願意提供 URL／本機路徑與 branch、tag 或 commit？ |
 | 目標畫面 | 必要 | 請提供**目標畫面 URL／路徑清單**，或**上傳清單**。未提供時先索取，勿自行猜測。 |
 | 截圖 | 啟用 | 每個畫面含側邊欄入口、主要**操作流程**與**介面選項說明**。 |
-| UI 覆蓋 | 啟用 | 說明**所有可互動**欄位、icon、按鈕與可見狀態；填入欄位附欄位定義、是否必填、參數限制。 |
+| UI 覆蓋 | 啟用 | 說明**所有可互動**欄位、icon、按鈕與可見狀態；填入欄位附欄位定義、是否必填、已查證的參數限制。 |
 | 標註 | 啟用 | 點擊或輸入處以**紅色方框**和編號標示；必要時加游標 icon。 |
 | 成功影響 | 啟用 | 每一項會改變資料的操作，均說明**修改成功後的影響**與檢核方式。 |
 | 交付 | 必要 | 文件名稱、初始版本與**交付資料夾**。未提供時詢問，勿將檔案寫到未授權位置。 |
@@ -81,27 +91,18 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 
 同時確認登入／測試資料的授權範圍。只用於取證；遮蔽密碼、權杖、個資與不應外流的業務資料。遇到會寫入、送出、刪除或觸發排程的 UI 動作，先取得當下確認。
 
-## 初始化：CJK renderer 預檢
+## 代表頁與完稿
 
-範圍確認後、擷取畫面與建立正式 DOCX 前，若文件會包含繁中、簡中、日文或其他 CJK **live text**，必須閱讀 [references/cjk-render-preflight.md](references/cjk-render-preflight.md) 並完成其初始化關卡。
-
-- 先依本技能的 [安全 Word renderer 政策](references/safe-word-render-policy.md) 執行 `word-render --check-only`，確認本次最終 renderer；Word-first 不等於已證明 CJK 可讀。
-- 選定一個**明確且可驗證**的 CJK 字型名稱，並用本外掛的 `create_cjk_probe.py` 產生含 `eastAsia` 字型與 `zh-TW` 語言標記的暫存 probe。
-- 以**同一條** Word 或 LibreOffice renderer 路徑渲染 probe、逐頁 100% 檢視；PDF／PNG 存在或 exit code 0 都不足以代表通過。
-- 僅當最終 renderer 為 LibreOffice 且 probe 有方框／缺字時，才向使用者索取已核准的字型目錄，使用 `create_fontconfig_config.py` 建立**任務限定**的 `FONTCONFIG_FILE` 後重試。不得安裝字型或修改永久環境變數。
-- Word probe 失敗時，確認 Word 可使用的字型或改選另一個已驗證字型；不要套用 Fontconfig。
-
-未通過 CJK glyph 預檢時，不得宣稱文件已完成視覺渲染驗證；可繼續結構檢查，但須明確回報限制。
+先定字型與版型，再以第一張真實、已隱碼標註的主圖製作校樣。依 [代表頁校準](references/cjk-render-preflight.md) 一次驗證正文、表格、主圖及圖說。通過後才批量製作。一般首版只需校樣及完稿各一次匯出。例外依實際變更判斷，不以次數認定合格。
 
 ## 初始化：安全 Word renderer 政策（僅本技能）
 
-完成範圍確認後、首次 renderer 預檢前，必須閱讀 [references/safe-word-render-policy.md](references/safe-word-render-policy.md)。此政策只作用於本機目前使用者的 `ui-ops-manual` 任務；不改變使用者直接呼叫 `word-render` 或其他技能時的 fallback 行為。
+完成範圍確認後、製作代表頁前，必須閱讀 [references/safe-word-render-policy.md](references/safe-word-render-policy.md)。此政策只作用於本機目前使用者的 `ui-ops-manual` 任務；不改變使用者直接呼叫 `word-render` 或其他技能時的 fallback 行為。
 
-- 所有由本技能發出的 Word probe 與 Word render，均使用同一個持久工作根目錄 `~/.codex/tmp/word-render`，並以 `--work-dir` 傳入。不可改成每個專案、每個文件或每個任務各自要求新的目錄權限。
-- 預設安全模式是 `--fallback-policy deny`：Word 或固定工作根目錄遇到權限失敗時，先在已授權的本機互動環境重試；仍失敗才停止 renderer，**不得**自行切換 LibreOffice。
-- 僅在首次實際失敗且尚未記住偏好時，才詢問使用者是否本次使用 LibreOffice，以及下次要再詢問或沿用本次選項；不可在一般任務初始化時預先詢問。
-- 偏好僅保存 `allow`／`deny` 這個 renderer policy，不保存文件路徑、repository、帳號、字型或畫面內容。設定不存在、損毀或不合法時一律視為「再次詢問」。
-- 使用者明確說「重設 UI 操作說明書渲染政策」時，依參考流程移除該偏好；下次實際失敗會再次詢問。
+- Windows 和 macOS 預設先用 Word。無法完成時自動使用 Documents／LibreOffice，並記錄原因。明示只用 Word 或已記住 `deny` 時停止備援。使用者指定 LibreOffice 時完全略過 Word，若與 `deny` 衝突先釐清。
+- 用 `scripts/render_policy.py render` 串接新版 Word Render。字型、代表圖、成品與修訂共用同一個 `--session-dir`，個別輸出目錄分開。拒絕授權後，同一任務不再喚起 Word。新任務重新判斷。
+- 請求重設 UI 驗證政策時只清除此技能的偏好。工具偏好與系統授權各自獨立。
+
 
 ## 取得目標與版本依據
 
@@ -124,9 +125,9 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 
 ## 擷取與說明
 
-每個目標功能依代表案例矩陣建立覆蓋清單，再寫入文件。對每個互動元素記錄：名稱／icon、控制項類型、用途、觸發結果、顯示或可用條件、欄位定義、是否必填、值來源、格式與參數限制、錯誤或成功回饋。共用步驟不要在每種配置重複撰寫；差異回指同一份 inventory 與差異表。無法從 UI 或來源確認時標為「待確認」，不要捏造限制。
+每個目標功能依代表案例矩陣建立覆蓋清單，再寫入文件。對每個互動元素記錄：名稱／icon、控制項類型、用途、觸發結果、顯示或可用條件、欄位定義、是否必填、值來源、格式與參數限制、錯誤或成功回饋。共用步驟不要在每種配置重複撰寫；差異回指同一份 inventory 與差異表。無法從 UI 或來源確認時，只在 QA 盤點標為「待確認」，不要捏造限制。
 
-呼叫 builder 前，逐項以唯一 inventory、實際畫面的 `captureState.id` 和 manifest `source` 對照盤點可互動欄位、表頭、必填標記與可見選項。每個 `captureState` 都要核對當下實際可見視窗、載入完成／資料狀態與目標控制項；尚未開啟的表單不能標成表單，短暫的 loading 空清單也不能直接判為無資料。每欄用途要按畫面具體描述，不能用同一句泛用模板代替；未在證據中觀察到的欄位不得為湊完整度新增；必填狀態無法確認時寫「待確認」，不能預設為否。
+呼叫 builder 前，逐項以唯一 inventory、實際畫面的 `captureState.id` 和 manifest `source` 對照盤點可互動欄位、表頭、必填標記與可見選項。每個 `captureState` 都要核對當下實際可見視窗、載入完成／資料狀態與目標控制項；尚未開啟的表單不能標成表單，短暫的 loading 空清單也不能直接判為無資料。每欄用途要按畫面具體描述，不能用同一句泛用模板代替；未在證據中觀察到的欄位不得為湊完整度新增；必填狀態無法確認時在 QA 記為「待確認」，補查前不預設為否。
 
 每個操作流程使用下列順序：
 
@@ -134,8 +135,8 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 2. 操作前置條件與可修改／鎖定條件。
 3. 完整頁面的主畫面操作截圖（長頁依完整性規格擷取），在操作區加紅框與編號，按實際順序列步驟；局部圖只能補充。
 4. 填寫或選擇欄位的說明表。
-5. 成功、失敗、取消／關閉行為與**修改成功後的影響**。
-6. 操作後檢核。
+5. 依實際動作說明成功、失敗或取消後的結果，發生修改時說明影響。
+6. 交代從哪個欄位確認結果。可併入步驟或欄位表，不強加「操作後檢核」標籤。
 
 **各操作小節獨立**使用真正的 Word 編號清單，並從**步驟 1**開始；不要讓新章節延續成「步驟 25」。圖說的紅框編號要與同張圖的標註一致，同一張圖不可重複，且必須與目前 annotated manifest 的 id 一一對齊；不要把圖號當成操作步驟號。
 
@@ -157,20 +158,19 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 
 ## 文件結構與版面
 
-製作 DOCX 時使用 `documents` 技能，並在開始排版前閱讀 [references/default-document-layout.md](references/default-document-layout.md) 與 [references/visual-consistency-standard.md](references/visual-consistency-standard.md)。plugin 規範決定文件結構；預設基線或既有參照文件只提供可重用的視覺標準，不攜帶任何特定系統名稱、畫面或資料。
+製作 DOCX 時使用 `documents` 技能，預設以本版 `scripts/build_docx.py` 建置。含圖步驟的 `action` 寫操作，`caption` 寫圖說。既有範本需保留原有格式時沿用相同文字規範。開始排版前閱讀 [references/default-document-layout.md](references/default-document-layout.md) 與 [references/visual-consistency-standard.md](references/visual-consistency-standard.md)。plugin 規範決定文件結構；預設基線或既有參照文件只提供可重用的視覺標準，不攜帶任何特定系統名稱、畫面或資料。
 
 開始呼叫 builder 前，先依 default-document-layout 核對實際 builder 配置（頁面與 margin、容器可用寬、表格寬度／欄寬、真正 Word 編號與 renderer）；把與 defaults 的偏離記入同一份 QA record，未核對不得進入批量建置。依 [references/incremental-qa-workflow.md](references/incremental-qa-workflow.md) 使用同一個已受檢查 builder 套用各章格式，不逐章手寫不同格式。
 
-若本次接受 plugin 預設且沒有自訂版型，執行 `audit_delivery.py` 時加上 `--require-default-layout`，讓它只核對 body 第一個資料表首列的三欄 `版本`／`日期`／`更新內容`；它只回報機械 failure code，不證明完整格式或內容語意。只有使用者明示自訂並改變更新紀錄位置或表頭時才省略 flag，並在 QA record 記錄理由。flag 只跳過前置的單格表格且該表格內確實有巢狀表格；沒有巢狀表格的單格首表仍是候選表並明確失敗，不猜測其用途。
+若本次接受 plugin 預設且沒有自訂版型，執行 `audit_delivery.py` 時加上 `--require-default-layout`，核對第一張資料表的 `版本`／`日期`／`更新內容` 三欄，並攔截重複的版本表；它只回報機械 failure code，不證明完整格式或內容語意。只有使用者明示自訂並改變更新紀錄位置或表頭時才省略 flag，並在 QA record 記錄理由。flag 只跳過前置的單格表格且該表格內確實有巢狀表格；沒有巢狀表格的單格首表仍是候選表並明確失敗，不猜測其用途。
 
 文件順序預設如下；使用者在範圍確認中明示調整時依確認結果執行：
 
 1. 標題區塊：標題、副標題、適用畫面。
 2. **更新紀錄**：標題區塊正下方的單一表格，集中列出所有版本；不要將更新紀錄散落在各章。
-3. 修訂狀態：版本、日期、修訂摘要；放在更新紀錄和版本依據之間。
-4. 版本依據：僅在有可驗證 repository／tag／release 資訊時出現。
-5. 使用提醒與共通操作規則。
-6. 一個目標功能一章：入口、前置條件、操作流程、UI 說明、成功影響、檢核。
+3. 版本依據：僅在有可驗證 repository／tag／release 資訊時出現。
+4. 使用提醒與共通操作規則。
+5. 一個目標功能一章：入口、前置條件、操作流程、UI 說明、成功影響、檢核。
 
 既有 DOCX 修訂必須先建立新版本副本；保留前版和不在範圍內的內容。沿用既有視覺版面，除非使用者要求改版；章節順序與必要內容仍依目前 plugin 規範，不能因參照文件的舊結構而改變。
 
@@ -181,9 +181,9 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 1. 先依 screenshot-completeness-workflow 的覆蓋表逐項比對已確認範圍、完整頁面主圖、必要操作／狀態與最終文件位置；每張新建或受影響圖片在 DOCX 建置前執行：`<bundled-python> "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<qa>/one.json" --base-dir ".." --output "<qa>/one-manifest-validation.json" --verify-annotation-output`。新 DOM 標註另加 `--require-coordinate-provenance`。未變且 asset ledger 的 manifest／source hash／依賴可驗證時，可引用既有機械結果，但不能把它當成像素或語意 pass。含截圖的 build 後既有 audit 要以同一 QA record 的 `assetLedger` 凍結資料導出 `--image-evidence` 清單，並讀取報告的 `mechanical_status`／`image_evidence.status`；不能只看 audit exit code。再檢查章節、圖說、紅框標註、每章編號重設、欄位表及更新紀錄。缺圖返回取證補齊，不以少量示例或 draft 當成完成。
 2. 依 [references/screenshot-redaction-policy.md](references/screenshot-redaction-policy.md) 檢查來源分類、預設敏感值遮蔽、金額處理、redacted／annotated 圖片與媒體清理；原始圖與敏感原值不得進入交付品。validator 的 `geometry_status`／`manifest_status` 只代表 hash、尺寸、bbox 與明示狀態，不能代替逐張圖片檢視或 independent review。
 3. 檢查所有資料變更操作都有成功影響、鎖定條件、失敗／取消行為與操作後檢核。
-4. 依 [references/render-and-annotation-qa.md](references/render-and-annotation-qa.md)、[references/default-document-layout.md](references/default-document-layout.md) 與 [references/safe-word-render-policy.md](references/safe-word-render-policy.md) 使用固定的安全 Word 工作根目錄，先分類「Word 不可用」或「沙箱／路徑權限受限」，再決定重試、停止或經使用者確認的備援；含 CJK live text 時，CJK glyph 預檢必須先通過。
-5. 若已安裝 `word-render`，必須使用其 Word-first `--check-only` 與最終渲染流程，逐頁檢視 PNG，並回報**最終實際 renderer**。本技能不可在 Word 權限失敗時自行使用 `documents`；依安全 renderer 政策取得本次或已記住的明確允許後，才可採用 LibreOffice。沒有 `word-render` 時，先說明無法執行 Word-first 驗證並取得使用者確認，再使用可用的 `documents` 渲染流程；無論哪條路徑，不能以 exit code 0 取代 CJK glyph 檢視。
-6. 渲染失敗或工具不存在時，執行結構／封裝檢查並明確說明限制；Word／瀏覽器在 sandbox access denied 時，先在已授權的本機互動環境重試，不把權限拒絕當成 fallback；**不得宣稱已完成渲染驗證**。
+4. 依 [references/default-document-layout.md](references/default-document-layout.md) 先執行 `audit_delivery.py`。結構失敗、圖片佐證缺失或檔案雜湊不符先修正。待目視確認的項目列入後續檢查。
+5. 依 [references/render-and-annotation-qa.md](references/render-and-annotation-qa.md) 和 [references/safe-word-render-policy.md](references/safe-word-render-policy.md) 傳入本次文件的 `--structure-report`，渲染後逐頁檢視，回報**最終實際 renderer**。若工具中途切換，須用最終工具重新驗證 CJK 字型和代表圖。
+6. 兩條路徑皆失敗或嚴格政策禁止備援時，保留結構檢查與失敗原因。**不得宣稱已完成渲染驗證**。
 7. 依 [references/independent-delivery-review.md](references/independent-delivery-review.md) 執行獨立交付審核。reviewer 直接讀取需求、最終 DOCX／頁面、redacted 圖片與受限原始證據；不採信 builder 的 `verified`。依固定 review artifact schema 保存 artifact sha256、builder／reviewer id、reviewed files 與四類 checks；任何 `fail` 或未解阻擋項為 `overall: fail`，證據不足或無 reviewer 為 `overall: blocked`，非阻擋 limitation 可在 reason／evidence 中記錄並保留 `overall: pass`。
 8. 無獨立 reviewer 時，在對話和外部審核紀錄明確標示 `independent review pending`；應持續完成所有不依賴 reviewer 的已授權工作，若交付目前產物則在檔名、資料夾或交付對話清楚標示 `draft`，不得宣稱審核通過。review environment、工具可用性、權限失敗與 fallback **不得寫入 DOCX**；交付文件只保留使用者確認的操作內容。
 9. 交付前確認新檔版本、檔名、目標資料夾和副本未覆寫來源；回報代表性變更、驗證結果與未解限制。
@@ -194,9 +194,9 @@ QA record 同時記錄本次使用的 `ui-ops-manual` 版次（目前基礎版�
 | --- | --- |
 | 未提供目標畫面 | 先索取 URL／路徑清單或上傳清單。 |
 | repository/tag 有變更但未列出畫面 | 從前端差異提出候選清單，再由使用者確認。 |
-| 畫面找不到欄位限制 | 明列待確認，勿自行補上。 |
+| 畫面找不到欄位限制 | 只在 QA 盤點記為待確認。手冊寫已確認的輸入方式，缺少必要條件時補查或保留待審。 |
 | 成功儲存後就結束 | 加入資料、下游流程、鎖定規則與回查步驟。 |
-| Word 預檢在沙箱失敗 | 使用固定 `~/.codex/tmp/word-render` 根目錄重試；仍失敗時依安全 renderer 政策停止或詢問，權限錯誤不等於 Word 不可用。 |
+| Word 受限 | 記錄實際錯誤，依政策轉用 LibreOffice 或停止。不反覆要求授權，也不把存取被拒記成未安裝。 |
 | 紅框在渲染後跑版 | 先在原始／redacted PNG 與標註 PNG 做 100% 語意檢核；DOCX 渲染只驗證版面與縮放，完成後仍須獨立 reviewer 審核。 |
 | 新章步驟續號 | 為每個操作小節建立獨立編號定義，從 1 起算。 |
 | 更新紀錄插在章節末 | 維持標題區塊正下方的單一表格。 |

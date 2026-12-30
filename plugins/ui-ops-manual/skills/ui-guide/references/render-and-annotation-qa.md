@@ -47,19 +47,13 @@ return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 
 `observedTextNode` 必須來自這次 capture 的目前頁面；若 DOM／evaluate 不在工具契約內，不能猜測座標。不要在網頁內執行遮罩，先保存 raw，再對離線副本處理。若 CUA screenshot 契約回傳 `Uint8Array`，可在同一 Node runtime 以 `fs/promises.writeFile` 落地後計算 hash；這不是瀏覽器替代控制，也不能自行發明 CUA API。
 
-建立或更新每張 manifest 後，在 DOCX 建置前實際執行：
-
-```text
-<bundled-python> "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<qa>/one.json" --base-dir ".." --output "<qa>/one-manifest-validation.json" --verify-annotation-output
-```
-
-新 DOM 標註在此命令追加 `--require-coordinate-provenance`，並讀取 `coordinate_provenance.status` 和 `manifest_status`；`calibrated` 只證明尺寸／clip provenance，不證明像素對位或隱碼語意。full-page、未知來源、舊 hash 或缺 transform 需 blocked，不能用 helper 呼叫冒充 visual pass。
+每張截圖在凍結後執行下列最後一行一次，讀取 coordinate_provenance.status、annotation_output.status 和 manifest_status。預覽與核准之間必須直接看圖。座標校準不證明標記語意。新 DOM 流程不可用 full-page、未知來源、舊 hash 或缺少 transform 的資料通過。
 
 標註工具的正式命令使用目前 plugin 內的 `annotate.py`：
 
 ```text
-<bundled-python> "<skill>/scripts/annotate.py" draw --image "<qa>/redacted.png" --annotations "<qa>/one.json" --output "<qa>/annotated.png" --provenance-output "<qa>/annotation-provenance.json"
-<bundled-python> "<skill>/scripts/annotate.py" check --image "<qa>/redacted.png" --annotations "<qa>/one.json" --output-image "<qa>/annotated.png" --verify-output --require-approved
+<bundled-python> "<skill>/scripts/annotate.py" draw --defer-pixels --image "<qa>/redacted.png" --annotations "<qa>/one.json" --output "<qa>/annotated.png" --provenance-output "<qa>/annotation-provenance.json"
+<bundled-python> "<skill>/scripts/annotate.py" check --image "<qa>/redacted.png" --annotations "<qa>/one.json" --require-approved
 <bundled-python> "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<qa>/one.json" --base-dir ".." --output "<qa>/one-manifest-validation.json" --require-coordinate-provenance --verify-annotation-output
 ```
 
@@ -82,27 +76,23 @@ validator 只驗 hash、PNG 尺寸、bbox 範圍、protected area 不重疊、id
 
 ## 2. 渲染環境與錯誤分類
 
-UI 操作說明書的 renderer 工作根目錄、Word／LibreOffice fallback 與政策記憶，統一依 [safe-word-render-policy.md](safe-word-render-policy.md) 執行。該政策要求 `word-render` 的 `--work-dir` 使用 `~/.codex/tmp/word-render`；不要在專案內另建一個 renderer 根目錄，也不要自行放寬 fallback。渲染輸出與只供本次程序使用的設定檔仍可放在已授權的任務工作區：
+依 [safe-word-render-policy.md](safe-word-render-policy.md) 使用固定 Word 工作根目錄及本次專用的驗證目錄。完成結構檢查後，將最新報告傳入成品渲染命令。暫存檔及工具輸出使用可寫入的任務工作區，不改動永久環境設定。代表頁須有自己的結構報告。
 
-- `TEMP/TMP`、`WORD_RENDER_TEMP_DIR` 指向本次任務的可寫入輸出／暫存子目錄。
-- 需要使用者設定檔的 renderer，將 `XDG_CONFIG_HOME`、`XDG_CACHE_HOME`（及適用的 HOME／profile 路徑）指向同一可寫入工作區下的子目錄；不修改使用者的永久環境變數。
-- 不自行建立或預先初始化 LibreOffice 工作區。只有安全政策取得明確的本次／已記住 `allow` 後，才可由政策允許的 fallback 建立所需暫存資料。
+若 DOCX 含 CJK live text，先依 [cjk-render-preflight.md](cjk-render-preflight.md) 用與正式文件相同的 renderer 校準代表頁中的可編輯文字。PDF／PNG 產生成功但代表頁文字出現方框、替代字元或不可讀文字時，分類為 **CJK glyph 預檢失敗**；不可宣稱渲染驗證已通過。只有 LibreOffice 路徑可使用任務限定的 `FONTCONFIG_FILE` 重試；Word 路徑需改用 Word 可讀的已驗證字型。
 
-若 DOCX 含 CJK live text，先依 [cjk-render-preflight.md](cjk-render-preflight.md) 用與正式文件相同的 renderer 驗證最小 glyph probe。PDF／PNG 產生成功但 probe 出現方框、替代字元或不可讀文字時，分類為 **CJK glyph 預檢失敗**；不可宣稱渲染驗證已通過。只有 LibreOffice 路徑可使用任務限定的 `FONTCONFIG_FILE` 重試；Word 路徑需改用 Word 可讀的已驗證字型。
-
-依 `word-render` 先跑 `--check-only`，再渲染最終 DOCX。預檢失敗時使用下表與安全政策，不把一次受限環境的錯誤誤報為 Word 未安裝；safe policy 的 `deny`／`ask` 優先於一般 renderer fallback 說明。
+第一次實際匯出時確認 Word 是否可用。保留失敗分類和最終工具。實際工具若改變，重驗字型及代表圖。
 
 | 類別 | 可觀察證據 | 後續處理與回報 |
 | --- | --- | --- |
-| **沙箱／路徑權限受限** | TEMP/TMP、XDG 設定檔或 profile 不可寫；存取拒絕；受限沙箱中的 COM 事件啟動失敗，例如「Word 無法開始事件」。 | 先以可寫入工作區路徑重試；仍受限時，在**已核准的本機互動環境**重試。記錄初次限制與重試結果；不得宣稱 **Word 不可用**。 |
-| **Word 不可用** | 已設定可寫入路徑後，互動環境仍無法建立 Word COM 或 `word-render` 的 evidence 明確回報 Word route 不可用。 | 依 [safe-word-render-policy.md](safe-word-render-policy.md) 的 policy：`allow` 才可採用 `documents`／LibreOffice fallback；`deny` 或尚未取得本次選擇時停止 fallback，執行結構檢查並回報原因。 |
-| **CJK glyph 預檢失敗** | 最終 renderer 產生 PDF／PNG，但 live CJK probe 出現方框、替代字元或不可讀文字。 | Word：使用 Word 可讀的已驗證 CJK 字型重跑。LibreOffice：取得使用者確認的字型目錄，建立任務限定 Fontconfig 後重跑。兩者均不可把 exit code 0 當成通過。 |
+| **權限受限** | 系統拒絕自動化、檔案存取、使用者取消或沙箱限制。 | 記錄明確訊號。來源不明時只標示拒絕存取。預設改用 LibreOffice，明示限用 Word 或 `deny` 則停止。勿重試授權。 |
+| **Word 無法完成匯出** | 缺少元件、Office 尚未啟用、轉檔失敗或工作目錄忙碌。 | 依同一備援政策處理。不可刪除其他工作檔案或把授權錯誤當成未安裝。 |
+| **CJK glyph 預檢失敗** | 最終 renderer 產生 PDF／PNG，但可編輯的中日韓文字出現方框、替代字元或不可讀文字。 | Word：使用 Word 可讀的已驗證 CJK 字型重跑。LibreOffice：取得使用者確認的字型目錄，建立任務限定 Fontconfig 後重跑。兩者均不可把 exit code 0 當成通過。 |
 | **文件或其他渲染失敗** | Word 可啟動，但特定 DOCX 匯出／轉檔失敗。 | 保留 evidence，修正文件或依 `word-render` 記錄 fallback reason；不要歸因為紅框座標問題。 |
 
 交付時在對話或外部 QA 紀錄記錄**最終實際 renderer**、engine、Word／Office 版本（若有）、頁數、是否有 fallback，以及與初次失敗相關的路徑處理。只描述最後成功的 renderer；不要將 review environment、權限或備援工具資訊寫入 DOCX。
 
 ## 3. DOCX 版面 QA（在標註驗收後）
 
-使用 `word-render` 產生最終 PNG，逐頁 100% 檢查**整份**文件的頁面裁切、截圖縮放、框線可讀性、caption 與圖像相鄰性、表格與分頁；表格置中與尺寸彈性判準見 [visual-consistency-standard.md](visual-consistency-standard.md)。DOCX 版面 QA 發現圖片框線偏移時，先回到 raw + redacted + annotated manifest 判斷是原圖座標、圖片裁切，還是文件版面問題；修正後重新執行受影響圖片的語意驗收與整份版面檢查。未變資產可承接語意 review，但 hash 不能代替像素／版面檢查；全域版面變更時所有頁面均須重檢。
+使用政策選定的工具產生最終 PNG，逐頁 100% 檢查**整份**文件的頁面裁切、截圖縮放、框線可讀性、caption 與圖像相鄰性、表格與分頁；表格置中與尺寸彈性判準見 [visual-consistency-standard.md](visual-consistency-standard.md)。DOCX 版面 QA 發現圖片框線偏移時，先回到 raw + redacted + annotated manifest 判斷是原圖座標、圖片裁切，還是文件版面問題；修正後重新執行受影響圖片的語意驗收與整份版面檢查。未變資產可承接語意 review，但 hash 不能代替像素／版面檢查；全域版面變更時所有頁面均須重檢。
 
 同一輪 renderer 檢查每個操作小節的真正 Word numbering：第一個可見步驟必須從 1 開始，後續步驟依序增加，下一小節也必須重新從 1 開始。若畫面仍接續前節，回到 [default-document-layout.md](default-document-layout.md) 重新建立獨立 numbering definition，確認各使用 level 的重設設定，再依最新 renderer 重跑；不得用普通文字的「1.」前綴假裝編號。

@@ -1,6 +1,6 @@
 {
   "name": "ui-ops-manual",
-  "version": "0.6.0+codex.20261013143556",
+  "version": "0.7.0",
   "description": "Create verified system UI operation manuals with annotated screenshots.",
   "author": {
     "name": "Derick"

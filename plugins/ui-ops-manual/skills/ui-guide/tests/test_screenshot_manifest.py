@@ -437,6 +437,32 @@ class CoordinateTransformTests(unittest.TestCase):
             )
         self.assertEqual(out_of_bounds.exception.code, "coordinate_source_bbox_out_of_clip")
 
+    def test_detail_accepts_known_clip_but_keeps_visual_review_pending(self) -> None:
+        transform = self._viewport_transform()
+        transform["viewportSize"] = {"width": 1800, "height": 900}
+        transform["clip"] = {"x": 100, "y": 50, "width": 1536, "height": 674}
+        path, _ = self._write_manifest(transform=transform, capture_kind="detail")
+        report = self._validate(path)
+        self.assertEqual(report["coordinate_provenance"]["status"], "pass")
+        self.assertEqual(report["geometry_status"], "pass")
+        self.assertEqual(report["manifest_status"], "blocked")
+
+    def test_detail_without_transform_remains_blocked(self) -> None:
+        path, _ = self._write_manifest(capture_kind="detail")
+        report = self._validate(path)
+        self.assertIn("coordinate_transform_missing", {i["code"] for i in report["findings"]})
+        self.assertEqual(report["coordinate_provenance"]["status"], "blocked")
+
+    def test_detail_with_stale_capture_hash_is_rejected(self) -> None:
+        path, _ = self._write_manifest(capture_kind="detail", transform=self._viewport_transform(), coordinate_sha="f" * 64)
+        self.assertNotEqual(self._validate(path)["coordinate_provenance"]["status"], "pass")
+
+    def test_full_page_still_requires_another_coordinate_mapping(self) -> None:
+        path, _ = self._write_manifest(capture_kind="full-page", transform=self._viewport_transform())
+        report = self._validate(path)
+        self.assertIn("coordinate_capture_kind_unsupported", {i["code"] for i in report["findings"]})
+        self.assertEqual(report["coordinate_provenance"]["status"], "blocked")
+
     def test_valid_coordinate_evidence_stays_pending_until_visual_check(self) -> None:
         manifest_path, _ = self._write_manifest(transform=self._viewport_transform())
         report = self._validate(manifest_path)

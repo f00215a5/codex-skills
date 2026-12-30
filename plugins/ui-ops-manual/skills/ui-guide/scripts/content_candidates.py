@@ -19,6 +19,15 @@ from xml.etree import ElementTree as ET
 # they intentionally remain usable as literal UI text after reviewer review.
 _INTERNAL = re.compile(r"\b(?:uuid|guid|request[ _-]?id|trace[ _-]?id|session[ _-]?id|internal[ _-]?id|item[ _-]?id|row[ _-]?id|tenant[ _-]?id|between_nomin|between_nomax)\b", re.I)
 _QA_STATE = re.compile(r"\b(?:qa|uat|staging|dev|debug|test|draft|pending|blocked|not[ _-]?performed)\b", re.I)
+# Flag possible editorial notes and empty reminders, including table cells.
+# A quoted status or an actual prohibition can be correct. Never change text here.
+_EDITORIAL = re.compile(
+    r"(?:未見|未查到|未找到|未發現|未能確認).{0,12}(?:限制|上限|下限|必填|格式)"
+    r"|(?:長度|上限|字數|格式|必填|限制).{0,6}(?:待確認|尚待查證|未確認)"
+    r"|^(?:待確認|尚待查證|待查證)[。.]?$"
+    r"|(?:不要|切勿|請勿|勿).{0,18}(?:誤認|誤以為|誤判)"
+    r"|^(?:操作後檢核|失敗／取消行為|修改成功後的影響)\s*[:：]"
+)
 _OPERATION = re.compile(r"(?:儲存|保存|提交|送出|查詢|搜尋|點選|按下|click|save|submit|select|search|open)", re.I)
 
 
@@ -52,6 +61,9 @@ def inspect_docx(path: str | Path) -> dict[str, object]:
         warnings.append({"code": "internal_identifier_candidate", "paragraphs": internal_paragraphs, "count": len(internal_paragraphs)})
     if qa_paragraphs:
         warnings.append({"code": "qa_state_candidate", "paragraphs": qa_paragraphs, "count": len(qa_paragraphs)})
+    editorial = [index for index, text in paragraphs if _EDITORIAL.search(text)]
+    if editorial:
+        warnings.append({"code": "editorial_wording_candidate", "paragraphs": editorial, "count": len(editorial)})
     counts: dict[str, list[int]] = {}
     for index, text in paragraphs:
         if _OPERATION.search(text):

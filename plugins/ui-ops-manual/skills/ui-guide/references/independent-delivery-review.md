@@ -2,6 +2,20 @@
 
 在準備交付或宣稱 UI 操作說明書完成前閱讀本規格。審核是產製（builder）之後的獨立關卡；產製者留下的 `verified`、`checked` 或自評 checklist 只能作為線索，不能作為通過依據。每輪都保留整份最終文件的版面檢查；只有依賴與 hash 均可驗證且未變的內容，才可在 delta review 承接既有語意結論。
 
+## 建立待審清單
+
+在既有 `deterministic-defaults` 項目核對標題、圖說、表頭與提醒的配色，以及有無明示的模板例外。修改配色後檢查實際成品，不能只查設定。
+
+比對已確認的操作範圍與實測限制。在 `writing-action-source` 的理由中寫出手冊最後一個操作及所在位置，核對步驟、表格、圖說和結果一致。依[操作文件文字規範](manual-writing-standard.md)區分文件終點和測試限制。
+
+1. 在同一 QA 目錄放 inventory.json，內容包含下方範例的 builder、reviewed_files（每筆填 kind、path、適用的 role），以及本版需要的頁圖紀錄或 imageEvidence。路徑相對於清單。執行 `python scripts/review_checklist.py --docx <docx> --inventory inventory.json --output pending.json`。工具只取得雜湊與條件，不預填通過。
+2. 獨立審閱者直接檢查成品與原始證據，在副本 decisions.json 填 reviewer.id 和每個細項的 applicable、status、reason、evidence。條件項依 applies_when 決定。理由包含核對範圍、位置與依據，免查項也寫原因。最後由審閱者判定 overall。
+3. `python scripts/review_checklist.py --docx <docx> --decisions decisions.json --output review.json` 依原雜湊彙整四類。自訂目錄時兩次都傳同一 --catalog。彙整不代替下方的正式 audit。若證據異動，重新建立待審清單並核對受影響項目。
+
+## 取用完稿
+
+依 [渲染政策](safe-word-render-policy.md) 共用同一組已凍結的頁圖。review JSON 頂層 render_receipt 與 render_settings 分別指向 render-receipt.json、settings.json，兩者也列入 reviewed_files 的 support。每頁各有唯一的 page 項目，checks.visual.evidence 須引用全部頁圖。缺漏、重複、過期或跨文件的頁圖都阻擋正式驗收。只補審核紀錄時直接核對既有輸出。
+
 ## 審核者與輸入
 
 沿用既有獨立審核機制，由未參與本次文件產製的 reviewer 直接讀取並檢查；builder、腳本或機械報告可以整理 evidence，不能取代 reviewer 判讀或把 pending 當成 pass。若本任務指定人工 reviewer，人工確認前明確記錄 **`independent review pending`**，不能填寫假身份。應持續完成所有不依賴 reviewer 的已授權工作；若暫時交付目前產物，可在檔名、資料夾或交付對話清楚標示 `draft`，不能宣稱已完成審核。
@@ -20,13 +34,19 @@ reviewer 直接讀取下列輸入：
 
 ## 操作文字與計算內容
 
+在現有檢核中連讀成品的操作、表格、圖說與結尾。以實際段落或儲存格核對以下情況，沿用現有 reason、evidence，不另設一輪。
+
+- `writing-plain-user-chinese` 核對讀者能否找到欄位、讀懂結果並決定下一步。若只有「分開核對」或告誡讀者不要誤會，改寫為可直接查閱的欄位及意義。對已說明的動作不補制式總結。
+- `qa-details-outside-body` 檢查有無將「未見限制」「長度待確認」等作者查證狀態帶入欄位表。實際 UI 狀態照錄。掃描提示只用來定位，逐處回看上下文，保留必要警告。
+- `writing-condition-source` 檢查是否把未知條件寫成無限制、選填、未設定，或為求肯定省略必要條件。這些說法須有依據。缺少必要證據時留在 QA 待審，交付時明示範圍。比對兩種驗證方案時核對同一份 DOCX 雜湊，文字判定與依據一致，版面驗證各自留證。
+
 正文面向一般系統操作者。reviewer 要確認正文先用畫面名稱與日常用語交代操作、條件、選項與計算影響；必要業務詞在首次出現時簡短解釋，UI 原文照保留。代理試作操作、未儲存／未執行狀態、工具、hash、人工 pending 與 QA 限制應留在 QA record、finding ledger、review artifact 或交付說明。`draft` 以檔名或交付說明標示；只有有證據且對讀者有用的提醒才可放在既有正文章節。把「本次不要儲存」等試作限制寫成業務規則，或把 QA-only 細節當成讀者必須遵守的操作條件，屬內容錯誤。
 
 可驗證的來源版本依既有版型在正文簡述一次即可；來源分類、程式識別字、方法追蹤、capture state 與雜湊放 QA。算例先用白話說明順序，只有必要時才用簡單數字例子，列明假設、公式或計算方式、順序與結果，並明確標示「合成示例，非實測」；避免大量公式符號、英文變數與程式術語，不可因此遺失條件或改變公式，也不可把合成結果當成實測或加入來源未支持的業務規則／結果。
 
 reviewer 也要回查抽象措辭：保留「完整／正確／符合規範」時，正文需有具體欄位與判斷或精準引用；「具備權限者」需有具體角色證據；「依情況／相關設定」需列出情況與對應處理。這些不是禁用詞或字數限制；只有含糊到讀者無法操作、判斷或回查時才形成阻擋。
 
-每個計算選項都要讓讀者找到適用條件、改變什麼、計算順序及未命中／未填退回規則。計算順序先用白話說明，正文使用 UI／業務名稱，不以內部變數或方法名稱代替；來源未證實時應標為待確認，不為具體而補造事實。
+每個計算選項都要讓讀者找到適用條件、改變什麼、計算順序及未命中／未填退回規則。計算順序先用白話說明，正文使用 UI／業務名稱，不以內部變數或方法名稱代替；來源未證實時應在 QA 標為待確認，不為具體而補造事實。
 
 ## 第二輪 delta review
 
@@ -141,7 +161,7 @@ reviewer 依原始證據和成品逐項判斷，不把 OCR、像素差異、DOCX
 - `overall: "blocked"`：reviewer 尚未完成、原始證據不可讀、必要頁面／圖片缺失或任一雜湊無法比對。無 reviewer 時將 `reviewer.id` 設為 `pending`，並在報告及交付對話寫明 `independent review pending`。
 - 審核 pending 時，應持續完成所有不依賴 reviewer 的已授權工作；若需要交付目前產物，將檔名、資料夾或交付對話清楚標示 `draft`。`draft` 是交付狀態，不是 `overall` 值，也不得宣稱已完成審核。
 
-交付文件或任一 `reviewed_files`（`page`、`image`、`support`）改動後，重新計算新 artifact 與現檔 hashes；受影響檢查回到 `blocked` 或待審核狀態，未變且依賴／hash 可驗證的語意項目才可引用 baseline，再由 reviewer 重跑整份版面檢查。不要沿用舊 artifact 的 `pass`，也不要把 inherited 清單當成 reviewer 的身分或人工檢查替代。
+交付文件或任一 `reviewed_files`（`page`、`image`、`support`）改動後，重新計算新 artifact 與現檔 hashes；受影響檢查回到 `blocked` 或待審核狀態，未變且依賴／hash 可驗證的語意項目才可引用 baseline，文件相同時沿用已驗證的頁圖，若更動了文件則重新匯出並逐頁檢查。不要沿用舊 artifact 的 `pass`，也不要把 inherited 清單當成 reviewer 的身分或人工檢查替代。
 
 ## 人工與程式檢查邊界
 
@@ -162,7 +182,7 @@ reviewer 依原始證據和成品逐項判斷，不把 OCR、像素差異、DOCX
 
 工具會確認清單資產仍與宣告 hash 相符，且 DOCX 內每個嵌入媒體的 hash 都在白名單；清單內的 `raw`／`raw-original` 路徑會失敗，logo 或 diagram 可列入交付清單。這只證明位元相同與清單未過期，不能證明隱碼、像素或操作語意通過；輸出必須使用新檔名，不能覆寫 DOCX、清單或清單資產。
 
-本次接受 plugin 預設且沒有自訂版型時，上述 build 後 audit 與下方 review validation 兩次命令都要加 `--require-default-layout`，第二次也沿用同一份 `--image-evidence` 清單；它只檢查 body 第一個資料表（必要時跳過明確的單格巢狀 layout container）首列是否為三欄 `版本`／`日期`／`更新內容`。使用者明示改變更新紀錄位置或表頭時，這兩次命令都可省略，但要在 QA record 記錄理由。這個 opt-in gate 只產生機械 failure code，不證明表格完整格式、更新內容或其他文件語意。
+本次接受 plugin 預設且沒有自訂版型時，上述 build 後 audit 與下方 review validation 兩次命令都要加 `--require-default-layout`，第二次也沿用同一份 `--image-evidence` 清單；它攔截重複的版本表，並檢查 body 第一個資料表（必要時跳過明確的單格巢狀 layout container）首列是否為三欄 `版本`／`日期`／`更新內容`。使用者明示改變更新紀錄位置或表頭時，這兩次命令都可省略，但要在 QA record 記錄理由。這個 opt-in gate 只產生機械 failure code，不證明表格完整格式、更新內容或其他文件語意。
 
 reviewer 完成上述 review JSON 後，再檢查紀錄與檔案是否一致：
 
@@ -174,7 +194,7 @@ reviewer 完成上述 review JSON 後，再檢查紀錄與檔案是否一致：
 
 本技能的正式交付一律啟用 [acceptance-rule-catalog.json](acceptance-rule-catalog.json)；正式 audit 命令必須顯式加入 `--require-acceptance --acceptance-catalog "<skill>/references/acceptance-rule-catalog.json"`（任務若有明示範圍例外，改用保留原始 ID 的任務限定 catalog）。缺少 `acceptance`、catalog item、最終輸出 evidence 或 hash 時，正式 audit 必須維持 blocked。未帶 `--require-acceptance` 僅是舊版 CLI 的相容行為，不構成目前技能交付。
 
-正式交付由 reviewer 綜合需求及全部 findings 作成結論；不得僅因腳本 exit code 0 或紀錄驗證 `pass` 就宣稱完成。所有頁面是否齊全、是否與最終 DOCX 的 render manifest 相符，仍由 reviewer 核對。
+正式交付由 reviewer 綜合需求及全部 findings 作成結論；不得僅因腳本 exit code 0 或紀錄驗證 `pass` 就宣稱完成。正式驗收比對來源、頁數、頁碼、每頁路徑及 hash。reviewer 仍需直接檢視全部頁面。
 
 程式可檢查 DOCX 是否能開啟、章節／表格／圖片是否存在、表格對齊屬性、包裝內容、雜湊和 schema；它不能證明 reviewer 身分真實，也不能單獨證明圖片中識別資料已不可辨識、紅框語意正確、正文足以讓操作者完成工作或渲染視覺可讀。人工 reviewer 對內容的直接檢視才是這些判斷的 evidence；builder 或腳本不得宣稱取代人工審閱。review environment、工具版本、權限、QA 限制與 fallback 結果留在對話或外部審核紀錄，**不得寫入 DOCX**。
 
@@ -191,7 +211,7 @@ reviewer 完成上述 review JSON 後，再檢查紀錄與檔案是否一致：
         "id": "annotation-color",
         "applicable": true,
         "status": "pass",
-        "reason": "最終 annotated PNG 的每個紅框與 badge 均已直接檢視；target_scope=全部標註，location=qa/annotated，rationale=標註色與文件 teal 分離。",
+        "reason": "最終 annotated PNG 的每個紅框與 badge 均已直接檢視；target_scope=全部標註，location=qa/annotated，rationale=紅框與海軍藍文件主色分離。",
         "evidence": ["qa/review.json", "qa/annotated/step-01.png"],
         "actual_artifacts": [
           {"path": "qa/annotated/step-01.png", "sha256": "<sha256>", "scope": "final annotated image"}

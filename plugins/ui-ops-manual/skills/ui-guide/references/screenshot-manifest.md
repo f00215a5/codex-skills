@@ -2,6 +2,10 @@
 
 在建立或驗收任何 raw／redacted／annotated 截圖前閱讀。每一張截圖各自保存一份 JSON；不要把不同頁面、不同狀態或不同擷取批次共用同一組座標。資產凍結與變更失效依賴見 [incremental-qa-workflow.md](incremental-qa-workflow.md)。同一 QA record 的 `assetLedger` 可另外記錄 redacted／annotated／caption hash 與不可覆寫 checkpoint；hash／manifest 通過只代表可回溯的機械證據，不代表像素或操作語意 pass。`schema_version` 目前固定為 `1`。
 
+## 定稿檢查順序
+
+每個畫面只維護一份整合清單。新流程以原圖實際尺寸和可見範圍校準，captureState 同時記錄 viewportCssSize、scroll（x、y）及 calibration（mode、pngSize、viewportCssSize、knownControl.bbox）。標記調整後使用新檔名，寫入 redactedSha256、annotatedSha256 以及 annotationProvenance 指向的繪製紀錄。以顯式核准狀態執行最後的座標及像素驗證。若繪製階段延後驗證，最終報告仍須有 annotation_output.status 為 pass。原始畫面、完整座標、雜湊只留在受限工作區。
+
 ## 最小格式
 
 路徑以 manifest 的 `--base-dir` 為根（未指定時為 manifest 所在目錄）。先對已落地且不可變的 raw PNG 計算 `sourceSha256`，再寫入 manifest；redacted／annotated 完成後由 validator 重新讀檔檢查尺寸和 hash，不需要先把它們的 hash 寫回 manifest。`captureState.rawSha256` 必須等於該張 raw PNG 的 `sourceSha256`，用來把目前畫面狀態和這次擷取綁在一起。
@@ -78,7 +82,7 @@ return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 
 上例只在目前工具契約允許 evaluate／DOM 讀取時使用；回傳值應是數值 bbox，不是原始文字。`getBoundingClientRect()` 得到的是 viewport 座標，不能直接假定 PNG／CSS 是 1:1，也不能全局機械套用 `pngWidth / viewportWidth`：先確認 device pixel ratio、scrollbar 是否裁除、full-page 是否重新排版、固定 header 是否覆蓋，以及工具對 scroll 位移的定義，再依該張圖的已知控制項逐張校正。連續 viewport 或內部捲動區要逐張納入捲動位移；每張 raw／redacted／annotated 都要在 100% 做 pixel-level 位置檢查。不能以 DOM 不可用為由猜測固定座標，也不能在網頁內執行遮罩；先取得 raw，再在受限 QA 工作區的離線副本完成 redacted 和 annotated PNG。
 
-新 DOM 流程只接受已核對的 `viewport-sequence` 和已知 `clip`。從同一 `captureState` 的 CSS viewport／clip 尺寸與 canonical PNG 實際像素尺寸導出各軸 scale；`devicePixelRatio` 只保留 provenance，不可再乘一次。可直接呼叫既有標準函式庫 helper（從 `scripts/` 載入）：
+新 DOM 流程接受已核對的 `viewport-sequence` 及同一畫面狀態、裁切範圍已知的 `detail`。局部圖必須保留完整主圖，另以自己的 `clip`、來源雜湊及校正紀錄驗證，不得直接沿用主圖的像素座標。從同一 `captureState` 的 CSS viewport／clip 尺寸與 canonical PNG 實際像素尺寸導出各軸 scale；`devicePixelRatio` 只保留 provenance，不可再乘一次。可直接呼叫既有標準函式庫 helper（從 `scripts/` 載入）：
 
 ```python
 from validate_screenshot_manifest import transform_css_viewport_bbox
@@ -167,10 +171,10 @@ manifest 的 `sourceImage` 應指向這份 canonical PNG，`sourceSha256`／`cap
 在 DOCX 建置前，對**每一份** per-image manifest 執行：
 
 ```text
-<bundled-python> "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<qa>/create-task.json" --base-dir ".." --output "<qa>/create-task-manifest-validation.json" --verify-annotation-output
+<bundled-python> "<skill>/scripts/validate_screenshot_manifest.py" --manifest "<qa>/create-task.json" --base-dir ".." --output "<qa>/create-task-manifest-validation.json" --verify-annotation-output --require-coordinate-provenance
 ```
 
-新 DOM 標註流程在同一命令追加 `--require-coordinate-provenance`；若需同時驗證 annotated PNG，保留 `--verify-annotation-output`。讀取輸出的 `coordinate_provenance.status` 與 `manifest_status`；不能只看 exit code，也不能以這個機械 gate 取代逐張實圖檢查。舊 manifest 未使用此 flag 時維持相容，但不得把它當成新 DOM 流程的完成證據。
+新 DOM 標註流程在同一命令保留 `--require-coordinate-provenance`；定稿時同時驗證 annotated PNG，保留 `--verify-annotation-output`。讀取輸出的 `coordinate_provenance.status` 與 `manifest_status`；不能只看 exit code，也不能以這個機械 gate 取代逐張實圖檢查。舊 manifest 未使用此 flag 時維持相容，但不得把它當成新 DOM 流程的完成證據。
 
 `--base-dir` 是相對於 manifest 所在目錄的圖片根目錄；報告輸出必須是新檔，不能覆寫 manifest 或三張輸入圖片。工具驗證：
 
@@ -179,4 +183,4 @@ manifest 的 `sourceImage` 應指向這份 canonical PNG，`sourceSha256`／`cap
 - 每筆 redaction、annotation、protected area bbox 是否為正值且完整落在 PNG 範圍；redaction 是否碰到 protected area；
 - `sourceKind`、`captureKind`、annotation `id`／`caption`／`source`／status 和所有必填狀態是否存在且合法。
 
-報告的 `geometry_status` 是上述機械幾何／hash 檢查，`manifest_status` 是加上宣告 review state 後的 manifest gate；`semantic_review` 固定為 `not_performed`。預覽資料可以有 `geometry_status: "pass"`，但只要仍 pending 就不能有 `manifest_status: "pass"`。工具不讀取影像像素、OCR、caption 內容或 UI 語意，輸出不回顯 caption、圖中文字、原始敏感值或任意路徑值。builder 仍必須直接檢視每一張 raw／redacted／annotated，並依 [independent-delivery-review.md](independent-delivery-review.md) 完成獨立交付審核；validator 的 pass 不能取代這兩道人工 gate。
+報告的 `geometry_status` 是上述機械幾何／hash 檢查，`manifest_status` 是加上宣告 review state 後的 manifest gate；`semantic_review` 固定為 `not_performed`。預覽資料可以有 `geometry_status: "pass"`，但只要仍 pending 就不能有 `manifest_status: "pass"`。一般幾何檢查不讀取影像像素。啟用 --verify-annotation-output 會另核對標記像素，但不判斷 OCR、caption 內容或 UI 語意，輸出不回顯 caption、圖中文字、原始敏感值或任意路徑值。builder 仍必須直接檢視每一張 raw／redacted／annotated，並依 [independent-delivery-review.md](independent-delivery-review.md) 完成獨立交付審核；validator 的 pass 不能取代這兩道人工 gate。
