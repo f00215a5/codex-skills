@@ -1,0 +1,10 @@
+# Render output and temporary artifacts
+rendered/
+*.pdf
+page-*.png
+render-evidence.json
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+__pycache__/

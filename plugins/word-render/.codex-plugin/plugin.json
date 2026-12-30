@@ -1,0 +1,33 @@
+{
+  "name": "word-render",
+  "version": "0.1.1+codex.20261229215817",
+  "description": "Render DOCX with Microsoft Word first and a verified Documents fallback.",
+  "author": {
+    "name": "derick.chang"
+  },
+  "keywords": [
+    "docx",
+    "word",
+    "rendering",
+    "libreoffice"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Word Render",
+    "shortDescription": "Render DOCX with Word first and verified fallback",
+    "longDescription": "Uses Microsoft Word where an interactive desktop can prove it works, otherwise delegates DOCX visual QA to Documents and LibreOffice.",
+    "developerName": "derick.chang",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Use $word-render to render this DOCX, preferring Word when available.",
+      "Use $word-render to check which renderer will be used for this DOCX."
+    ],
+    "composerIcon": "./skills/word-render/assets/word-render-small.svg",
+    "logo": "./skills/word-render/assets/word-render-large.svg",
+    "logoDark": "./skills/word-render/assets/word-render-large.svg"
+  }
+}
