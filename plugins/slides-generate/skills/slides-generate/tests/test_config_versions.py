@@ -31,7 +31,7 @@ class SettingsVersions(unittest.TestCase):
         return self.input
 
     def test_shipped_files_match_writer(self):
-        for item, version in ((self.play, 3), (self.pref, 3),
+        for item, version in ((self.play, 4), (self.pref, 4),
                               (preferences.read_json(ROOT / "assets/themes.json"), 1)):
             self.assertEqual(item["version"], version)
             self.assertEqual(item["plugin_version"], versions.WRITER)
@@ -39,7 +39,7 @@ class SettingsVersions(unittest.TestCase):
 
     def test_version_one_playback_uses_available_palette(self):
         profile = {k: v for k, v in self.play.items()
-                   if k not in ("plugin_version", "first_run", "icon", "themes")}
+                   if k not in ("plugin_version", "first_run", "icon", "themes", "output_dir", "output_mode")}
         profile.update(version=1, theme="custom", keep_selection=False)
         palette = self.folder / "style.json"
         palette.write_text(json.dumps({"themes": {"custom": build.style_config()["themes"]["tea"]}}))
@@ -49,18 +49,21 @@ class SettingsVersions(unittest.TestCase):
         self.assertFalse(upgraded["keep_selection"])
         self.assertEqual(upgraded["icon"], "arrow")
         self.assertEqual(upgraded["themes"], list(build.style_config(palette)["themes"]))
-        self.assertEqual(upgraded["version"], 3)
+        self.assertEqual(upgraded["version"], 4)
+        self.assertEqual(upgraded["output_mode"], "ask")
         self.assertEqual(preferences.read_json(path), profile)
 
     def test_playback_to_profile_preserves_switches_and_uses_new_format(self):
         source = dict(self.play, version=2, themes=["pulse","tea"], theme="tea", icon="none",
                       first_run=False, progress=False, keyboard=False, size=175, layout_default="standard")
-        del source["plugin_version"]
+        for key in ("plugin_version", "output_dir", "output_mode"):
+            del source[key]
         output = preferences.save(self.write(source), self.profile, playback=True)
-        self.assertEqual(output, dict(source, version=3, settings_revision=2, plugin_version=versions.WRITER))
+        self.assertEqual(output, dict(source, version=4, settings_revision=2, plugin_version=versions.WRITER))
         self.assertEqual(output, preferences.resolve(self.profile))
         self.assertEqual(preferences.read_json(self.input), source)
-        self.assertEqual(build.load_playback(self.input), dict(source, version=3, plugin_version=versions.WRITER))
+        self.assertEqual(build.load_playback(self.input), dict(source, version=4, output_mode="ask",
+                                                              output_dir="", plugin_version=versions.WRITER))
 
     def test_retired_preview_does_not_override_first_run(self):
         older = dict(version=1, theme="folio", mode="reading", size=125, preview="always")

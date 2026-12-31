@@ -1,7 +1,7 @@
 <dialog id="setup" aria-labelledby="setup-title">
   <aside id="intro-help" aria-labelledby="intro-title">
     <h3 id="intro-title">這一頁可以做什麼？</h3>
-    <p>在這裡選主題和左上角圖示。按「套用並試播」就能用空白範例看效果，再調整內頁排版和播放方式。</p>
+    <p>選擇簡報和講稿的儲存位置、主題與左上角圖示。按「套用並試播」就能用空白範例看效果，再調整內頁排版和播放方式。</p>
     <h3>回到 Codex 後怎麼用？</h3>
     <p>選「互動簡報與講稿」，再輸入指令。</p>
     <ul id="quick-commands">
@@ -17,6 +17,29 @@
       <h2 id="setup-title">設定簡報外觀</h2>
       <button id="explain" type="button" aria-expanded="true" aria-controls="intro-help">收起說明</button>
     </div>
+    <fieldset id="output" aria-describedby="output-note">
+      <legend>輸出資料夾</legend>
+      <div id="output-options">
+        <label><input type="radio" name="output" value="ask">每次詢問</label>
+        <label><input type="radio" name="output" value="fixed">固定輸出</label>
+        <label><input type="radio" name="output" value="new_folder">每次建立新資料夾</label>
+      </div>
+      <div id="folder-row" hidden>
+        <label id="folder-label" for="output-dir">指定資料夾</label>
+        <input id="output-dir" type="text" spellcheck="false" autocomplete="off" maxlength="4096"
+               placeholder="例如 D:\簡報 或 /Users/me/Slides" aria-describedby="output-note folder-error picker-status">
+        <button type="button" id="browse-folder" hidden aria-describedby="picker-status">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 19l2.5-8H23l-2.5 8H3Z"/>
+          </svg>
+          <span>瀏覽</span>
+        </button>
+      </div>
+      <small id="picker-status" role="status" hidden></small>
+      <!--folder-picker-->
+      <small id="output-note" aria-live="polite"></small>
+      <small id="folder-error" role="alert"></small>
+    </fieldset>
     <fieldset>
       <legend>簡報要包含幾款主題？</legend>
       <div id="scope">
@@ -67,7 +90,7 @@
       </button>
     </div>
     <p id="summary"></p>
-    <button type="button" id="edit-design">變更主題與圖示</button>
+    <button type="button" id="edit-design">調整輸出資料夾、主題與圖示</button>
     <div class="switches">
       <label><span>返回時保留選項<small>切換頁面後，保留選過的步驟、分支和結果。</small></span>
         <input id="keep_selection" type="checkbox" role="switch"></label>
@@ -76,7 +99,7 @@
       <label><span>顯示進度條<small>在頁面下方標出目前的播放進度。</small></span>
         <input id="progress-toggle" type="checkbox" role="switch"></label>
     </div>
-    <div id="settings-note"><strong>為什麼要匯出設定？</strong><p>把 playback.json 交給 Codex 製作簡報，或在下次試播時匯入，就能沿用主題、圖示、排版與播放選項。</p><p>檔案不含投影片與講稿。關閉網頁後不會自動儲存。</p></div>
+    <div id="settings-note"><strong>為什麼要匯出設定？</strong><p>把 playback.json 交給 Codex 製作簡報，或在下次試播時匯入，就能沿用主題、圖示、排版與播放選項。</p><p id="output-summary"></p><p>檔案不含投影片與講稿。關閉網頁後不會自動儲存。</p></div>
     <div class="filebar">
       <input id="source-file" type="file" hidden accept=".json,application/json">
       <button type="button" id="restore">還原開啟時設定</button>

@@ -1,6 +1,6 @@
 {
   "name": "slides-generate",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。",
   "author": {
     "name": "Derick"
@@ -14,7 +14,7 @@
   "interface": {
     "displayName": "互動簡報與講稿",
     "shortDescription": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。",
-    "longDescription": "首次製作互動簡報時，可在設定頁選主題、圖示及播放方式，並用空白模板試播。之後輸入「我要調整設定」就能開啟設定頁。製作實稿時，依據程式行為和系統畫面整理操作流程、功能與結果，提供離線 HTML 和逐頁講稿，另可選 Markdown 或 PowerPoint。",
+    "longDescription": "首次製作互動簡報時，可在設定頁選擇輸出資料夾、主題、圖示及播放方式，並用空白模板試播。之後輸入「我要調整設定」就能開啟設定頁。製作實稿時，依據程式行為和系統畫面整理操作流程、功能與結果，提供離線 HTML 和逐頁講稿，另可選 Markdown 或 PowerPoint。",
     "developerName": "Derick",
     "category": "Productivity",
     "capabilities": [

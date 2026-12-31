@@ -171,7 +171,7 @@ class DesignTest(unittest.TestCase):
         self.assertIn('data-theme="poster"',self.render("二"))
         override = self.render("三","--theme","grove","--mode","projection","--size","125")
         self.assertIn('data-theme="grove" data-mode="projection" data-reader-size="125"',override)
-        self.assertEqual(build.load(self.record),dict(preferences.DEFAULT_PREFERENCES,theme="pulse",
+        self.assertEqual(build.load(self.record),dict(version=4, plugin_version=versions.WRITER, theme="pulse",
                                                       mode="reading",size=175,first_run=False,settings_revision=1))
         self.env.pop("SLIDES_GENERATE_CONFIG")
         self.assertEqual(self.render("四"),self.render("一重開"))

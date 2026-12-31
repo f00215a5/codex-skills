@@ -43,6 +43,45 @@ const check=async()=>{
     assert.equal(await p.isVisible("#setup"), true);
     assert.equal(await p.isVisible("#intro-help"), true);
     assert.equal(await p.isChecked("input[value=single]"), true);
+    assert.equal(await p.isChecked('input[name=output][value=ask]'),true);
+    assert.equal(await p.isVisible("#output-dir"),false);
+    await p.check('input[value=fixed]');
+    assert.equal(await p.isVisible("#browse-folder"),false); // offline trial
+    assert.equal(await p.isEnabled("#apply"),false);
+    await p.fill("#output-dir","relative/folder");
+    assert.equal(await p.isEnabled("#apply"),false);
+    await p.fill("#output-dir","D:\\簡報\\季度報告");
+    assert.equal(await p.isEnabled("#apply"),true);
+    assert.ok(await p.locator("#setup").evaluate(d=>d.scrollWidth<=d.clientWidth+1 &&
+      document.getElementById("apply").getBoundingClientRect().bottom<=innerHeight));
+    await p.click("#apply");
+    await p.click("#preferences");
+    const fixed=await download("fixed.json");
+    assert.equal(fixed.output_mode,"fixed");
+    assert.equal(fixed.output_dir,"D:\\簡報\\季度報告");
+    assert.match(await p.innerText("#output-summary"),/本機路徑/);
+    await p.click("#edit-design");
+    await p.check('input[value=new_folder]');
+    await p.fill("#output-dir","/Users/demo/Quarterly slides");
+    await p.click("#setup-playback");
+    const repeated=await download("new_folder.json");
+    assert.equal(repeated.output_mode,"new_folder");
+    assert.equal(repeated.output_dir,"/Users/demo/Quarterly slides");
+    assert.match(await upload(JSON.stringify({...fixed,output_dir:"../invalid"})),/原設定已保留/);
+    assert.deepEqual(await download("still-new.json"),repeated);
+    await upload(JSON.stringify(fixed));
+    await p.click("#edit-design");
+    assert.equal(await p.inputValue("#output-dir"),fixed.output_dir);
+    await p.check('input[name=output][value=ask]');
+    await p.click("#cancel-setup");
+    await p.click("#preferences");
+    assert.deepEqual(await download("cancel-folder.json"),fixed);
+    await p.click("#edit-design");
+    await p.check('input[name=output][value=ask]');
+    await p.click("#setup-playback");
+    assert.deepEqual(await download("ask.json"),{...input,first_run:false});
+    log("output folder validation, fixed and new, import, cancel and reset to ask");
+    await p.reload();
     await p.click("#explain");assert.equal(await p.isVisible("#intro-help"),false);
     await p.click("#explain");
     await p.click("#cancel-setup");
@@ -93,7 +132,7 @@ const check=async()=>{
     const expected={...input,first_run:false,themes:["folio","pulse"],icon:"screen",theme:"pulse",size:150,mode:"reading",layout_default:"standard",keep_selection:false,keyboard:false,progress:false};
     const out=await download("selected.json");
     assert.deepEqual(out,expected);
-    assert.equal(out.version,3);
+    assert.equal(out.version,4);
     assert.match(out.plugin_version,/^[0-9]+\.[0-9]+\.[0-9]+/);
     await p.keyboard.press("Escape");
     assert.equal(await p.evaluate(()=>document.activeElement.id),"preferences");
@@ -112,15 +151,17 @@ const check=async()=>{
     assert.equal(await p.inputValue("#theme"),"pulse");
     assert.equal(await p.inputValue("#layout"),"standard");
     await p.click("#done");await p.click("#preferences");
-    const {plugin_version:writer,...v2}=out;
+    const {plugin_version:writer,output_dir,output_mode,...v2}=out;
+    assert.match(await upload(JSON.stringify({...v2,version:3,plugin_version:"0.4.0"})),/已套用/);
+    assert.deepEqual(await download("migrated-v3.json"),out);
     assert.match(await upload(JSON.stringify({...v2,version:2})),/已套用/);
     assert.deepEqual(await download("migrated-v2.json"),out);
     assert.match(await upload(JSON.stringify({...out,plugin_version:"0.4.0-rc.1"})),/已套用/);
     assert.deepEqual(await download("restamped.json"),out);
     log("v2 migration and current writer on re-export");
     for(const [j,raw] of ["{",JSON.stringify({...out,theme:"absent"}),JSON.stringify({...out,progress:1}),
-      JSON.stringify({...out,more:"no"}),JSON.stringify(out).replace('"version":3','"version":3,"version":3'),
-      JSON.stringify({...out,version:4}),JSON.stringify({...out,plugin_version:false}),
+      JSON.stringify({...out,more:"no"}),JSON.stringify(out).replace('"version":4','"version":4,"version":4'),
+      JSON.stringify({...out,version:5}),JSON.stringify({...out,plugin_version:false}),
       JSON.stringify({...out,version:2}),JSON.stringify(v2),
       "x".repeat(147457),JSON.stringify({...out,first_run:1}),JSON.stringify({...out,themes:[]}),
       JSON.stringify({...out,icon:"file:///some.png"}),JSON.stringify({...out,themes:["pulse","pulse"]})].entries()){
@@ -174,12 +215,12 @@ const check=async()=>{
       await chooser.setFiles({name:"playback.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(config))});
       await p.waitForSelector("#setup",{state:"hidden"});
     };
-    const {first_run,icon,themes,plugin_version,...legacy}=input;
+    const {first_run,icon,themes,plugin_version,output_mode:om,output_dir:od,...legacy}=input;
     await importSetup({...legacy,version:1});
     assert.equal(await p.locator("#theme option").count(),7);
     await p.click("#preferences");
     const converted=await download("migrated-v1.json");
-    assert.equal(converted.version,3);assert.equal(converted.plugin_version,writer);
+    assert.equal(converted.version,4);assert.equal(converted.plugin_version,writer);
     assert.equal(converted.first_run,false);assert.equal(converted.themes.length,7);
     await p.click("#done");
     await p.click("#customize");

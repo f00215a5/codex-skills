@@ -12,9 +12,9 @@
 
 ## 個人偏好
 
-只試播空白模板或明確套用播放設定檔時，改依[空白試播與播放設定](trial.md)操作，略過下方的個人檔讀取。
+只試播空白模板或明確套用播放設定檔時，改依[空白試播與播放設定](trial.md)操作，產製器不會拿個人檔覆蓋播放設定。
 
-建立新 HTML 依[啟動結果](trial.md#啟動結果)決定是否開啟設定頁。需要核對個人偏好時才執行 `python -B -X utf8 scripts/preferences.py show`。只修講稿或輸出 Markdown 時略過。不要把自訂圖片編碼貼進對話。
+製作新簡報時依[啟動結果](trial.md#啟動結果)決定是否開啟設定頁。需要核對個人偏好時才執行 `python -B -X utf8 scripts/preferences.py show`。只修講稿時略過。Markdown 僅沿用輸出位置。不要把自訂圖片編碼貼進對話。
 
 首次開啟設定頁時，左側說明這一頁的用途、常用指令與保存方式。回訪可按「說明與常用指令」。第一次明示略過設定且未指定外觀時，使用 `--themes folio`，預設投影、閱讀倍率 125%。已有設定或匯入完成的設定時，沿用選擇。
 
@@ -42,7 +42,7 @@
 ## 誰保存什麼
 
 - `style.json` 是可隨專案攜帶的設計。用 `--config` 指定，未指定時讀取環境變數 `SLIDES_GENERATE_CONFIG` 的路徑。主題優先順序為本次 `--theme`、配色檔的 `default`、偏好主題、內建 folio。只改色票的外部檔不搶走已選主題。特定專案主題若不在內建列表，要一併提供外部檔案，不能單靠偏好中的名稱。
-- [個人偏好範例](../assets/preferences.example.json)使用格式 3。工具標記 `plugin_version` 與已確認的 `settings_revision`。投影用 projection，閱讀用 reading。size 為閱讀倍率 100、125、150、175 或 200，預設 125。即使從投影開始，也保留切換閱讀時的倍率。單次改動用 `--theme`、`--mode`、`--size`。
+- [個人偏好範例](../assets/preferences.example.json)使用格式 4。輸出資料夾依[輸出位置](output.md#輸出位置)決定。工具標記 `plugin_version` 與已確認的 `settings_revision`。投影用 projection，閱讀用 reading。size 為閱讀倍率 100、125、150、175 或 200，預設 125。即使從投影開始，也保留切換閱讀時的倍率。單次改動用 `--theme`、`--mode`、`--size`。
 - 個人檔位於 `$CODEX_HOME/slides-generate/`，未指定時使用 `~/.codex/slides-generate/`。若已有 `preferences-v2.json` 優先使用該檔，否則使用 `preferences.json`。格式以檔內的 `version` 為準。指定 `--profile` 時只用指定檔，重設也只移除選定檔。切勿把個人圖示、設定檔或客戶資料放入外掛套件。
 - 先核對所選主題能在本次配置中使用。只在明確長期選擇時，依現有值與指定欄位準備 JSON。助手代建的來源檔放在這次工作專用的暫存目錄，回讀成功後只清理自己建立的暫存副本，保留使用者匯出檔。首次記錄用 save，明確變更才附 --replace，僅在明確要求清除時用 reset。用 show 回讀比對，核對未指定欄位仍是原值。
 
