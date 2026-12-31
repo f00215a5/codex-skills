@@ -1,38 +1,34 @@
 #!/usr/bin/env python3
-"""Create the dedicated venv used by the ui-ops-manual-lite skill.
-
-The skill only depends on Python stdlib plus the two packages installed
-inside this venv (python-docx, Pillow).  No system tools, no Word or
-LibreOffice, no word-render plugin.
-
-Usage:
-    python3 <skill>/scripts/bootstrap.py [--venv DIR] [--python PYTHON]
-
-Default venv location: ~/.codex/venvs/ui-ops-manual-lite
-Run once per machine.  Idempotent: existing venv is reused and deps re-checked.
-"""
+"""Prepare a private environment or probe an existing isolated runtime offline."""
 
 from __future__ import annotations
 
 import argparse
+import os
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
-DEFAULT_VENV = "~/.codex/venvs/ui-ops-manual-lite"
 REQUIREMENTS = ("python-docx", "Pillow")
 
 
+def default_venv() -> Path:
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return Path(os.environ["CLAUDE_PLUGIN_DATA"]).expanduser() / "venv"
+    if os.environ.get("CLAUDECODE") == "1":
+        home = os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"
+    else:
+        home = os.environ.get("CODEX_HOME") or "~/.codex"
+    return Path(home).expanduser() / "venvs/ui-ops-manual-lite"
+
+
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Bootstrap the venv for the ui-ops-manual-lite skill."
-    )
-    parser.add_argument("--venv", default=DEFAULT_VENV, help="Directory of the venv.")
-    parser.add_argument(
-        "--python",
-        default=sys.executable,
-        help="Base interpreter used to create the venv (default: current python3).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--venv", type=Path, help="Override the host-specific venv directory.")
+    mode.add_argument("--use-current", action="store_true",
+                      help="Check this isolated runtime without creating a venv or installing packages.")
+    parser.add_argument("--python", default=sys.executable, help="Base interpreter for a new venv.")
     return parser.parse_args()
 
 
@@ -41,37 +37,41 @@ def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
+def probe(python: Path) -> bool:
+    result = subprocess.run(
+        [str(python), "-B", "-c",
+         "import docx, PIL; from docx import Document; from PIL import Image, ImageDraw, ImageFont; "
+         "print('docx', docx.__version__, 'Pillow', PIL.__version__)"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        return False
+    print(result.stdout, end="")
+    print(f"VENV_PYTHON={python}")
+    return True
+
+
 def main() -> int:
     args = parse_args()
-    venv_dir = Path(args.venv).expanduser().resolve()
-    if sys.platform == "win32":
-        python = venv_dir / "Scripts" / "python.exe"
-        pip = venv_dir / "Scripts" / "python.exe"
-        pip_args = [str(python), "-m", "pip"]
-    else:
-        python = venv_dir / "bin" / "python"
-        pip_args = [str(python), "-m", "pip"]
-
-    if not python.exists():
-        print(f"Creating venv at {venv_dir} ...")
-        run([sys.executable if args.python == sys.executable else args.python,
-             "-m", "venv", str(venv_dir)])
-
-    run([*pip_args, "install", "--quiet", *REQUIREMENTS])
-
-    probe = subprocess.run(
-        [str(python), "-c", "import docx, PIL; print('docx', docx.__version__); print('Pillow', PIL.__version__)"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if probe.returncode != 0:
-        print(probe.stderr, file=sys.stderr)
-        print(f"bootstrap.py: venv at {venv_dir} is broken", file=sys.stderr)
+    if args.use_current:
+        if probe(Path(sys.executable)):
+            return 0
+        print("Current runtime cannot load python-docx and Pillow. Nothing installed.", file=sys.stderr)
         return 1
 
-    print(probe.stdout, end="")
-    print(f"VENV_PYTHON={python}")
+    directory = (args.venv or default_venv()).expanduser().resolve()
+    python = directory / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    if not python.is_file():
+        run([args.python, "-m", "venv", str(directory)])
+    if not (directory / "pyvenv.cfg").is_file():
+        print(f"Expected a virtual environment at {directory}. Nothing installed.", file=sys.stderr)
+        return 1
+    if probe(python):
+        return 0
+    run([str(python), "-m", "pip", "install", "--quiet", *REQUIREMENTS])
+    if not probe(python):
+        print(f"Cannot load python-docx and Pillow in {directory}", file=sys.stderr)
+        return 1
     return 0
 
 

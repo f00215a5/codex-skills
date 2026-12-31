@@ -1,0 +1,19 @@
+{
+  "name": "derick-skills",
+  "description": "Derick's Skills",
+  "owner": {
+    "name": "Derick"
+  },
+  "plugins": [
+    {
+      "name": "slides-generate",
+      "source": "./plugins/slides-generate",
+      "description": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。"
+    },
+    {
+      "name": "ui-ops-manual-lite",
+      "source": "./plugins/ui-ops-manual-lite",
+      "description": "Create verified system UI operation manuals with traceable real screenshots, annotated controls, and Python-only DOCX structure QA; no external document engine."
+    }
+  ]
+}

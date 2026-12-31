@@ -51,9 +51,13 @@ DEFAULT_PREFERENCES: Dict[str, Any] = versions.stamp({
 def default_profile() -> Path:
     """回傳預設設定檔路徑，不建立目錄或檔案。"""
 
-    codex_home = os.environ.get("CODEX_HOME")
-    root = Path(codex_home).expanduser() if codex_home else Path.home() / ".codex"
-    folder = root / "slides-generate"
+    # Claude Code also expands the data path in SKILL.md for --profile.
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        folder = Path(os.environ["CLAUDE_PLUGIN_DATA"]).expanduser()
+    elif os.environ.get("CLAUDECODE") == "1":
+        folder = Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "slides-generate"
+    else:
+        folder = Path(os.environ.get("CODEX_HOME") or "~/.codex").expanduser() / "slides-generate"
     # Keep the existing profile location. Only the JSON version identifies its format.
     full = folder / "preferences-v2.json"
     return full if full.is_file() else folder / "preferences.json"
@@ -373,7 +377,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--profile",
         metavar="FILE",
-        help="設定檔路徑。預設優先使用 CODEX_HOME/slides-generate/ 下已有的 preferences-v2.json",
+        help="指定個人設定檔，優先於 Claude 或 Codex 的預設路徑",
     )
     commands = parser.add_subparsers(dest="command", title="命令")
 

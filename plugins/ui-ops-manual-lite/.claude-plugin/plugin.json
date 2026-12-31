@@ -1,0 +1,10 @@
+{
+  "name": "ui-ops-manual-lite",
+  "displayName": "UI 操作說明書（輕量版）",
+  "version": "0.7.1",
+  "description": "Create verified system UI operation manuals with traceable real screenshots, annotated controls, and Python-only DOCX structure QA; no external document engine.",
+  "author": {
+    "name": "Derick"
+  },
+  "license": "MIT"
+}

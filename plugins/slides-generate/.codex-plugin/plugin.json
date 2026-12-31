@@ -1,6 +1,6 @@
 {
   "name": "slides-generate",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "從程式碼與系統畫面整理操作流程、功能邏輯及產品特色，製作互動式簡報與逐頁講稿。",
   "author": {
     "name": "Derick"
