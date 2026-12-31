@@ -50,7 +50,7 @@ build 後要讀回真正 DOCX，檢查主要流程文字、表格／圖說順序
 
 ### 執行結果回報（對話限定）
 
-- 本版僅以本地 Python venv 建檔與驗證，**不需要外部文件引擎**；`verify_docx.py` 的 exit code 0 只代表其檢查的結構與封裝項目通過。`audit_delivery.py` 的 exit code 0 只代表報告寫出，仍須查看 `mechanical_status` 與 `independent_review.status`。
+- 本版使用[初始化](../SKILL.md#執行環境與初始化)確認的專用 venv 或雲端隔離 Python 環境建檔與驗證，**不需要外部文件引擎**；`verify_docx.py` 的 exit code 0 只代表其檢查的結構與封裝項目通過。`audit_delivery.py` 的 exit code 0 只代表報告寫出，仍須查看 `mechanical_status` 與 `independent_review.status`。
 - 交付前依 [independent-delivery-review.md](independent-delivery-review.md) 由非 builder reviewer 核對需求、redacted／annotated 圖片、所有嵌入媒體、build manifest 與相關證據 hash。review 四類 checks 為 `requirements`、`redaction`、`operation`、`layout_structure`；沒有 reviewer 或無法看圖時，適用項目為 `blocked`，產物只能標示 draft。
 - `render_visual` 固定記為 `not_performed` 或 `out_of_scope` 並附原因，不得填 `pass`。在其餘適用檢查與 hash 綁定有效時，輕量版仍可正式交付；需要逐頁視覺渲染時需另選具備 renderer 的工作流程，本版不安裝或呼叫 Documents、Word 或 LibreOffice。
 - 對話中向使用者回報開啟後仍需確認的字型取代、分頁斷行與圖片縮放等視覺結果。這類回報**不得寫入 DOCX**；交付文件只保留使用者確認的操作內容。

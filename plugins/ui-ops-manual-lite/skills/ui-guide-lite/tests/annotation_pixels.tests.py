@@ -19,7 +19,7 @@ import validate_screenshot_manifest as validator  # noqa: E402
 
 class AnnotationPixelsTests(unittest.TestCase):
     def workspace(self):
-        return tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent)
+        return tempfile.TemporaryDirectory()
 
     @staticmethod
     def manifest(*, cursor: bool = True) -> dict:

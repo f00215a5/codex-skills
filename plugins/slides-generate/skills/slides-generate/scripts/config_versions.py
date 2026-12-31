@@ -19,11 +19,12 @@ def check_release(value):
 
 def writer_version():
     skill = Path(__file__).resolve().parents[1]
-    manifest = skill.parent.parent / ".codex-plugin" / "plugin.json"
-    if manifest.is_file():
-        info = json.loads(manifest.read_text(encoding="utf-8-sig"))
-        if info.get("name") == "slides-generate":
-            return check_release(info.get("version"))
+    for directory in (".codex-plugin", ".claude-plugin"):
+        manifest = skill.parent.parent / directory / "plugin.json"
+        if manifest.is_file():
+            info = json.loads(manifest.read_text(encoding="utf-8-sig"))
+            if info.get("name") == "slides-generate":
+                return check_release(info.get("version"))
     # A standalone skill can be copied without the plugin root.
     bundled = json.loads((skill / "assets" / "playback.json").read_text(encoding="utf-8-sig"))
     return check_release(bundled.get("plugin_version"))

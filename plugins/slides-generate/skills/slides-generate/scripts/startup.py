@@ -39,7 +39,7 @@ PROMPT = "我要調整設定"
 def is_edit_request(text):
     # The host can pass through the skill token or strip the mention.
     return bool(re.fullmatch(
-        r"(?:(?:\$slides-generate(?::slides-generate)?|@互動簡報與講稿|\[@互動簡報與講稿\]\(plugin://slides-generate@[^)\s]+\))\s*)?"
+        r"(?:(?:\$slides-generate(?::slides-generate)?|/slides-generate:slides-generate|@互動簡報與講稿|\[@互動簡報與講稿\]\(plugin://slides-generate@[^)\s]+\))\s*)?"
         + PROMPT + r"[。！!]?", text.strip()))
 
 

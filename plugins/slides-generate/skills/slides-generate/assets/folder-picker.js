@@ -47,7 +47,7 @@
       if (start === revision && dialog.open) {
         button.hidden = true;
         field.dispatchEvent(new Event("input", {bubbles:true}));
-        tell("無法開啟選擇視窗。請輸入完整路徑，或回到 Codex 輸入「我要調整設定」重新開啟。");
+        tell("無法開啟選擇視窗。請輸入完整路徑，或回到對話輸入「我要調整設定」重新開啟。");
       }
     } finally {
       button.disabled = false;

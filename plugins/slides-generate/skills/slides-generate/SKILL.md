@@ -11,7 +11,12 @@ description: 從程式或系統畫面製作互動簡報、操作教學、產品�
 
 **先判斷入口，再讀專案。** 指令在本 Skill 根目錄執行。沿用使用者指定的瀏覽器，指定 Chrome 時加 `--browser chrome`。設定頁與試排使用新的工作目錄，正式成品另依輸出偏好存放。
 
-**macOS** 用 `/bin/sh scripts/macos.sh startup --edit --out <新目錄>` 開啟設定。以下所有 `python … scripts/<工具>.py` 指令在 Mac 都改用 `/bin/sh scripts/macos.sh <工具>`，保留工具後面的參數。支援 `startup`、`preferences`、`build`。[啟動器](references/trial.md#macos-啟動)會找現有的 Python 3.9 以上版本。若 Codex 提供 Python 完整路徑，可用 `SLIDES_PYTHON` 指定。不自動安裝套件或變更系統設定。
+**Claude** 以此 `SKILL.md` 所在目錄定位腳本，輸入和輸出用絕對路徑，不寫入外掛安裝目錄。Claude Code 可用 `${CLAUDE_SKILL_DIR}`。未展開的變數不可當作路徑。Linux 可用 `python3`。
+
+- 本機 Claude Code 的外掛資料目錄已展開時，對 `startup.py`、`preferences.py`（子命令之前）及讀取個人偏好的 `build.py` 都加 `--profile "${CLAUDE_PLUGIN_DATA}/preferences.json"`。試播、`--playback` 和 `--no-profile` 的建置不加。未提供資料目錄時，請用 `--profile` 指定 Claude 設定目錄下的 `slides-generate/preferences.json`，預設為 `~/.claude/slides-generate/preferences.json`。Codex 保留原偏好位置。
+- 無法在使用者電腦開啟瀏覽器時，所有 `startup.py` 指令加 `--prepare-only`，交付可下載的 `index.html` 與 `playback.json`，不傳本機網址。雲端無持久儲存時用工作區內獨立的 `--profile` 路徑。僅能下載時，交付位置採用本次下載目錄，建置顯式傳 `--out <新目錄>`，不使用播放檔中的電腦路徑。告知可下載設定檔供下次上傳，不承諾跨對話保存。沒有 Python 執行能力時說明限制，可按需求提供逐頁文字稿。
+
+**macOS** 用 `/bin/sh scripts/macos.sh startup --edit --out <新目錄>` 開啟設定。以下所有 `python … scripts/<工具>.py` 指令在 Mac 都改用 `/bin/sh scripts/macos.sh <工具>`，保留工具後面的參數。支援 `startup`、`preferences`、`build`。[啟動器](references/trial.md#macos-啟動)會找現有的 Python 3.9 以上版本。若執行環境提供 Python 完整路徑，可用 `SLIDES_PYTHON` 指定。不自動安裝套件或變更系統設定。
 
 1. **「我要調整設定」**、市集的同名提示、安裝後執行設定或要求開啟設定頁時，直接執行 `python -B -X utf8 scripts/startup.py --edit --out <新目錄>`。開啟載入現有偏好的設定頁，首次顯示用途與常用指令。優先提供回傳的本機 `url`，可按「瀏覽」選擇資料夾。若只有 `page`，提供離線連結並告知可手動輸入路徑。提供連結後停下，不詢問是否試播、不讀專案、不製作實稿。
 2. **「我要試播空白模板」** 依[空白試播](references/trial.md)使用內建佔位資料，開啟試播頁，交付 `index.html` 與 `playback.json` 後停下。不讀業務專案、實稿、講稿或個人偏好。正式投影片的 `--preview N` 仍只用於實稿試排。
@@ -19,9 +24,9 @@ description: 從程式或系統畫面製作互動簡報、操作教學、產品�
 
 已指定播放設定檔的 HTML，按[設定優先順序](references/trial.md)載入。讀取舊設定時依各檔的 `version` 轉換有效選項，移除已停用欄位。匯出只寫現行格式與本次 `plugin_version`。遇到不支援的格式，保留原設定並說明原因。匯出、試用與審閱不代表同意儲存個人預設。
 
-**只啟動外掛或製作新簡報**，先執行 `python -B -X utf8 scripts/startup.py --out <新工作目錄>`，依[啟動結果](references/trial.md#啟動結果)操作。首次使用自動開啟設定頁。升級後也要執行檢查，即使已指定交付位置或播放設定。收到 `ask` 才列出新增選項，用可點選的問題框詢問並等候選擇。收到 `continue` 再處理交付位置。只啟動而沒有製作需求時，不詢問資料夾，告知可輸入「我要調整設定」。明示略過設定、只修舊稿或講稿時略過引導，保留原有設定與位置。
+**只啟動外掛或製作新簡報**，先執行 `python -B -X utf8 scripts/startup.py --out <新工作目錄>`，依[啟動結果](references/trial.md#啟動結果)操作。首次使用依環境開啟或提供離線設定頁。升級後也要執行檢查，即使已指定交付位置或播放設定。收到 `ask` 才列出新增選項，用問題框詢問。沒有問題框就列出同樣的編號選項，等候選擇。收到 `continue` 再處理交付位置。只啟動而沒有製作需求時，不詢問資料夾，告知可輸入「我要調整設定」。明示略過設定、只修舊稿或講稿時略過引導，保留原有設定與位置。
 
-**確認正式成品的輸出資料夾。** 依[輸出位置](references/output.md#輸出位置)處理。當次已指定位置就直接用，否則依本次播放設定或啟動結果的 `output`。選「每次詢問」時，製作前只問一次並等候回答。選「固定輸出」就直接放進指定資料夾，選「每次建立新資料夾」就把整份簡報與講稿放進同一個新子資料夾。不要用暫存目錄覆蓋偏好。無法寫入時，說明原因並詢問替代位置。
+**確認正式成品的輸出資料夾。** 僅能下載時沿用前述交付方式。其餘環境依[輸出位置](references/output.md#輸出位置)處理。當次已指定位置就直接用，否則依本次播放設定或啟動結果的 `output`。選「每次詢問」時，製作前只問一次並等候回答。選「固定輸出」就直接放進指定資料夾，選「每次建立新資料夾」就把整份簡報與講稿放進同一個新子資料夾。不要用暫存目錄覆蓋偏好。無法寫入時，說明原因並詢問替代位置。
 
 在畫圖或寫完全文前，先依[逐頁構圖](references/output.md)判斷觀眾要橫向核對、逐項選擇，或看清一張主圖。新 HTML 在輸入最外層設 `"layout_default": "auto"`，內頁繼承這個預設。表格預設全寬。若主要說明可獨立閱讀，表格只作輔助，可在單頁指定分欄。使用者指定的範圍優先。封面獨立，舊稿保留原配置。主題不綁版型，無須湊齊種類或固定比例。只要求設計文字稿、配色檔或偏好時，不讀取業務專案。
 

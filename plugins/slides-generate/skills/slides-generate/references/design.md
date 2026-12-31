@@ -43,7 +43,7 @@
 
 - `style.json` 是可隨專案攜帶的設計。用 `--config` 指定，未指定時讀取環境變數 `SLIDES_GENERATE_CONFIG` 的路徑。主題優先順序為本次 `--theme`、配色檔的 `default`、偏好主題、內建 folio。只改色票的外部檔不搶走已選主題。特定專案主題若不在內建列表，要一併提供外部檔案，不能單靠偏好中的名稱。
 - [個人偏好範例](../assets/preferences.example.json)使用格式 4。輸出資料夾依[輸出位置](output.md#輸出位置)決定。工具標記 `plugin_version` 與已確認的 `settings_revision`。投影用 projection，閱讀用 reading。size 為閱讀倍率 100、125、150、175 或 200，預設 125。即使從投影開始，也保留切換閱讀時的倍率。單次改動用 `--theme`、`--mode`、`--size`。
-- 個人檔位於 `$CODEX_HOME/slides-generate/`，未指定時使用 `~/.codex/slides-generate/`。若已有 `preferences-v2.json` 優先使用該檔，否則使用 `preferences.json`。格式以檔內的 `version` 為準。指定 `--profile` 時只用指定檔，重設也只移除選定檔。切勿把個人圖示、設定檔或客戶資料放入外掛套件。
+- Codex 的個人檔位於 `$CODEX_HOME/slides-generate/`，未指定時使用 `~/.codex/slides-generate/`。若已有 `preferences-v2.json` 優先使用該檔，否則使用 `preferences.json`。格式以檔內的 `version` 為準。Claude 的位置依[啟動設定](../SKILL.md#啟動設定與選版)決定。指定 `--profile` 時只用指定檔，重設也只移除選定檔。切勿把個人圖示、設定檔或客戶資料放入外掛套件。
 - 先核對所選主題能在本次配置中使用。只在明確長期選擇時，依現有值與指定欄位準備 JSON。助手代建的來源檔放在這次工作專用的暫存目錄，回讀成功後只清理自己建立的暫存副本，保留使用者匯出檔。首次記錄用 save，明確變更才附 --replace，僅在明確要求清除時用 reset。用 show 回讀比對，核對未指定欄位仍是原值。
 
 ```text

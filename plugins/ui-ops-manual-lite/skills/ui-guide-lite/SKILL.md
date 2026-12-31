@@ -58,16 +58,23 @@ QA record 記錄本次 `ui-ops-manual-lite` 版本、實際讀過的相對 refer
 
 同時確認登入／測試資料的授權範圍。只用於取證；密碼、權杖、個資和不應外流的業務資料必須遮蔽。會寫入、送出、刪除或排程的 UI 動作要取得當下授權；只讀取和可逆的取證、檢查與 build 可依已確認範圍繼續。
 
-## 初始化：本地 venv
+## 執行環境與初始化
 
-首次使用時依現有 bootstrap 建立本地 venv，僅使用 Python 套件 `python-docx` 和 Pillow；不要安裝外部文件引擎或臨時建立另一個 venv：
+先完成範圍確認。以此 `SKILL.md` 所在目錄為 `<skill-path>`，腳本與檔案路徑加引號，成品和 QA 放在安裝目錄之外。沒有表單時用文字列出待確認選項。無法連到實機時，請使用者提供已授權的真實截圖與必要的狀態、來源及座標證據。缺少必要證據時保留待審，不補畫介面。僅能下載時確認交付檔名，以工作區產生可下載的 DOCX，不交付未隱碼的取證資料。沒有獨立審閱者時照常標示 `draft` 與 `independent review pending`。
+
+- **Claude Code** 可用 `${CLAUDE_SKILL_DIR}` 定位腳本。若外掛資料目錄已展開，執行下列 bootstrap 指令時加 `--venv "${CLAUDE_PLUGIN_DATA}/venv"`。未展開時不要使用字面變數，改以 `--venv` 指定 Claude 設定目錄下的 `venvs/ui-ops-manual-lite`，預設為 `~/.claude/venvs/ui-ops-manual-lite`。
+- **雲端隔離環境** 先執行 `python3 -B "<skill-path>/scripts/bootstrap.py" --use-current`，僅檢查現有套件。成功時以下所有 `<venv>` Python 指令直接使用回傳的 `VENV_PYTHON`。若缺套件且已獲安裝授權，可用 `--venv "<工作區>/ui-guide-venv"` 建立專用環境。沒有 Python 或無法補齊套件時回報缺口，停止依賴該能力的步驟，不能宣稱已建檔或通過驗證。
+
+### 本地 venv
+
+首次使用時依下列指令建立本地 venv，僅使用 Python 套件 `python-docx` 和 Pillow；不要安裝外部文件引擎或臨時建立另一個 venv：
 
 ```text
 Windows PowerShell: & python "<skill-path>\scripts\bootstrap.py"
 macOS/Linux: python3 "<skill-path>/scripts/bootstrap.py"
 ```
 
-Windows 使用 `Scripts\python.exe`；macOS／Linux 使用同一 venv 根目錄下的 `bin/python`。不要改用系統 Python、全域 pip、外部文件引擎或臨時建立另一個 venv：
+後續使用工具回傳的 `VENV_PYTHON`，已就緒的環境可離線重用。Windows 使用 `Scripts\python.exe`；macOS／Linux 使用同一 venv 根目錄下的 `bin/python`。不要改用系統 Python、全域 pip、外部文件引擎或臨時建立另一個 venv：
 
 ```text
 Windows PowerShell: & "<venv>\Scripts\python.exe" "<skill-path>\scripts\<script>.py"
