@@ -79,7 +79,7 @@ class BlankTrial(unittest.TestCase):
 
     def test_exact_schema(self):
         src=self.base/"錯誤.json"
-        for patch_data in (dict(version=True),dict(version=4),dict(extra=3),dict(mode="screen"),
+        for patch_data in (dict(version=True),dict(version=5),dict(extra=3),dict(mode="screen"),
                            dict(first_run=1),dict(first_run="true"),dict(themes=[]),dict(themes=["pulse"]),
                            dict(themes=["folio","folio"]),dict(icon="https://invalid/mark.png"),
                            dict(theme=[]),dict(theme="../bad"),dict(size=125.5),dict(progress=0),
@@ -119,10 +119,10 @@ class BlankTrial(unittest.TestCase):
         ready=dict(self.initial,first_run=False,themes=["folio","pulse"],icon="screen")
         src.write_text(json.dumps(ready),encoding="utf8")
         preferences.save(src,path,playback=True)
-        self.assertEqual(preferences.resolve(path),dict(ready,version=3,settings_revision=2))
+        self.assertEqual(preferences.resolve(path),dict(ready,version=4,settings_revision=3))
         _,cfg=self.run_tool("回訪","--playback",src)
         self.assertEqual(cfg,ready)
-        old={k:v for k,v in self.initial.items() if k not in ("first_run","themes","icon","plugin_version")}
+        old={k:v for k,v in self.initial.items() if k not in ("first_run","themes","icon","plugin_version","output_dir","output_mode")}
         src.write_text(json.dumps(dict(old,version=1)),encoding="utf8")
         _,cfg=self.run_tool("舊檔","--playback",src)
         self.assertIs(cfg["first_run"],False)

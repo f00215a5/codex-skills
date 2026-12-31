@@ -68,17 +68,57 @@
     refresh();
   };
 
+  const outputModes = {
+    ask:"每次詢問", fixed:"固定輸出", new_folder:"每次建立新資料夾"
+  };
+  const folder = el("output-dir");
+  const selectedMode = () => el("output-options").querySelector(":checked").value;
+  function validOutput(mode, path){
+    if(mode==="ask")return path==="";
+    if(!["fixed","new_folder"].includes(mode) || typeof path!=="string" || !path ||
+       path.trim()!==path || path.length>4096 || /[\x00-\x1f\x7f]/.test(path))return false;
+    if(/^\/(?!\/)/.test(path))return !path.split("/").includes("..");
+    const win=path.replaceAll("\\","/");
+    if(!/^(?:[a-z]:\/|\/\/[^/]+\/[^/]+(?:\/|$))/i.test(win))return false;
+    return !/[<>:"|?*]/.test(win.replace(/^[a-z]:/i,"")) &&
+      !win.split("/").some(part=>/[. ]$/.test(part));
+  }
+  function stageOutput(){
+    const mode=selectedMode();
+    const ask=mode==="ask";
+    el("folder-row").hidden=ask;
+    folder.disabled=ask;
+    folder.required=!ask;
+    el("folder-label").textContent=mode==="fixed"?"指定資料夾":"上層資料夾";
+    el("output-note").textContent={
+      ask:"製作前會詢問儲存位置。已指定資料夾時，直接用這次的位置。",
+      fixed:"簡報和講稿直接存入這裡。同名檔會自動編號，保留舊檔。",
+      new_folder:"每次製作都在這裡建立以日期和時間命名的子資料夾，放入簡報和講稿。"
+    }[mode];
+    assess();
+  }
+  el("output-options").onchange=stageOutput;
+  folder.oninput=assess;
   function verify(obj){
+    const legacy = obj && [1,2,3].includes(obj.version);
+    if(legacy && ["output_mode","output_dir"].some(k=>Object.hasOwn(obj,k)))
+      throw Error("舊版設定檔的欄位不符，原設定已保留。");
     if(obj && obj.version===1 && Object.keys(obj).length===8 && !["first_run","themes","icon","plugin_version"].some(k=>Object.hasOwn(obj,k))){
       obj={...obj,...stamp,first_run:false,themes:[...names.keys()],icon:"arrow"};
     } else if(obj && obj.version===2 && !Object.hasOwn(obj,"plugin_version")){
       obj={...obj,...stamp};
+    } else if(obj && obj.version===3){
+      obj={...obj,version:stamp.version};
+    }
+    if(legacy){
+      obj={...obj,output_mode:committed.output_mode,output_dir:committed.output_dir};
     }
     const fields = Object.keys(initial);
     if(obj && Number.isInteger(obj.version) && obj.version>stamp.version)
       throw Error("設定檔格式較新，請更新試播模板。原設定已保留。");
     if(!obj || typeof obj !== "object" || Array.isArray(obj) || obj.version !== stamp.version ||
        typeof obj.plugin_version!=="string" || obj.plugin_version.length>128 || !releaseID.test(obj.plugin_version) ||
+       !validOutput(obj.output_mode,obj.output_dir) ||
        typeof obj.first_run!=="boolean" || !Array.isArray(obj.themes) ||
        new Set(obj.themes).size!==obj.themes.length || !obj.themes.includes(obj.theme) ||
        !obj.themes.every(t=>names.has(t)) || !validIcon(obj.icon) ||
@@ -90,7 +130,10 @@
   }
   function apply(obj){
     obj=verify(obj);
-    committed={first_run:obj.first_run,themes:[...obj.themes],icon:obj.icon};
+    committed={first_run:obj.first_run,themes:[...obj.themes],icon:obj.icon,
+               output_mode:obj.output_mode,output_dir:obj.output_dir};
+    el("output-summary").textContent="輸出資料夾選擇「"+outputModes[obj.output_mode]+"」。"+
+      (obj.output_mode==="ask"?"設定檔不含資料夾路徑。":"匯出檔包含本機路徑，分享前請先確認。");
     themeMenu.replaceChildren(...obj.themes.map(k=>catalog.find(o=>o.value===k).cloneNode(true)));
     el("theme-switch").hidden=obj.themes.length===1;
     renderMark(obj.icon);
@@ -220,8 +263,11 @@
   function assess(){
     const count=selected().length;
     const valid=single()?count===1:count>=2;
-    el("apply").disabled=busy||!valid;
-    el("setup-playback").disabled=busy||!valid;
+    const invalid=selectedMode()!=="ask" && !validOutput(selectedMode(),folder.value.trim());
+    folder.setAttribute("aria-invalid",String(invalid));
+    el("folder-error").textContent=invalid?(el("browse-folder").hidden?
+      "請輸入完整的資料夾路徑。":"請按「瀏覽」選擇資料夾，或輸入完整路徑。"):"";
+    el("apply").disabled=el("setup-playback").disabled=busy||!valid||invalid;
     el("chosen-count").textContent=valid?"已選 "+count+" 款":count?"請再選一款主題":"請選擇至少兩款主題";
     el("chosen-count").classList.toggle("invalid",!valid);
   }
@@ -261,7 +307,10 @@
     const useSingle=committed.themes.length===1;
     el("scope").querySelector(useSingle?"[value=single]":"[value=multi]").checked=true;
     stageMark(committed.icon);
+    el("output-options").querySelector('[value="'+committed.output_mode+'"]').checked=true;
+    folder.value=committed.output_dir;
     setChoices(committed.themes,themeMenu.value);
+    stageOutput();
     el("setup-playback").hidden=first;
     editor.showModal();
     editor.scrollTop=0;
@@ -272,7 +321,9 @@
   el("setup-import").onclick=()=>el("source-file").click();
   function commitDesign(playback){
     if(el("apply").disabled)return;
-    apply({...snapshot(),first_run:false,themes:selected(),theme:picker.value,icon:stagedIcon});
+    const mode=selectedMode();
+    apply({...snapshot(),first_run:false,themes:selected(),theme:picker.value,icon:stagedIcon,
+           output_mode:mode,output_dir:mode==="ask"?"":folder.value.trim()});
     editor.close();
     fitTable();
     if(playback)el("preferences").click();

@@ -15,6 +15,8 @@ if __name__ == "__main__":
 import build
 import config_versions as versions
 import preferences
+import destination
+import folder_picker
 
 
 # Each revision lists only newly selectable options. Do not add fixes, metadata
@@ -27,7 +29,8 @@ ADDITIONS = {
         "keep_selection": "返回時保留選項",
         "keyboard": "鍵盤換頁",
         "progress": "顯示進度條",
-    }
+    },
+    3: {"output_mode": "輸出資料夾（每次詢問、固定輸出或每次建立新資料夾）"},
 }
 CHOICES = {"open": "開啟設定頁", "defaults": "沿用預設值，下次不再提醒", "later": "稍後提醒"}
 PROMPT = "我要調整設定"
@@ -47,23 +50,34 @@ def changes(state):
             for key, label in fields.items() if key not in state}
 
 
+def proceed(state, **result):
+    mode = state.get("output_mode", "ask")
+    output = {"mode": mode, "directory": state.get("output_dir", "")}
+    if mode == "ask":
+        output["question"] = destination.QUESTION
+    return {"action": "continue", "output": output, **result}
+
+
 def plan(state, edit=False):
     if edit or state["first_run"]:
         return {"action": "open", "reason": "first" if state["first_run"] else "edit"}
     new = changes(state)
     if not new:
-        return {"action": "continue"}
+        return proceed(state)
+    choices = dict(CHOICES)
+    if "output_mode" in new:
+        choices["defaults"] = "採用預設值（每次詢問輸出位置），不再提醒更新"
     return {"action": "ask", "revision": versions.SETTINGS, "added": new,
             "question": "新增了下列設定。原有選擇會保留。\n" +
                         "\n".join("• " + label for label in new.values()) + "\n\n要開啟設定頁嗎？",
-            "choices": CHOICES}
+            "choices": choices}
 
 
 def write_editor(folder, state, config=None):
-    # Do not expose private profile metadata, project data or CLI paths to JS.
+    # Only the private settings editor receives the chosen destination, never project or CLI paths.
     preset = build.load_playback(build.ASSETS / "playback.json")
     catalog = build.style_config(config)["themes"]
-    for key in (*preferences.PROFILE_FIELDS[1:], *preferences.SETUP_FIELDS):
+    for key in (*preferences.PROFILE_FIELDS[1:], *preferences.SETUP_FIELDS, *destination.FIELDS):
         if key in state:
             preset[key] = state[key]
     if "themes" not in state:
@@ -98,15 +112,15 @@ def chrome_path():
     return next((path for path in candidates if path.is_file()), None)
 
 
-def launch(page, browser):
+def launch(url, browser):
     if browser == "chrome":
         chrome = chrome_path()
         if chrome is None:
             return False
-        proc = subprocess.Popen([str(chrome), "--new-tab", page.as_uri()], stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen([str(chrome), "--new-tab", url], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return proc.poll() in (None, 0)
-    return webbrowser.open_new_tab(page.as_uri())
+    return webbrowser.open_new_tab(url)
 
 
 def run(args):
@@ -119,9 +133,9 @@ def run(args):
             raise ValueError("提醒內容已變更，請重新檢查設定。")
         if args.decision == "defaults":
             preferences.acknowledge(args.profile, state)
-            return {"action": "continue", "acknowledged": versions.SETTINGS}
+            return proceed(state, acknowledged=versions.SETTINGS)
         if args.decision == "later":
-            return {"action": "continue", "deferred": True}
+            return proceed(state, deferred=True)
         result = {"action": "open", "reason": "update", "added": result["added"]}
     elif args.revision is not None:
         raise ValueError("請搭配這次提醒的選擇。")
@@ -132,8 +146,15 @@ def run(args):
     if args.prepare_only:
         result["launch"] = "prepared"
     else:
+        url = page.as_uri()
+        if args.browser != "chrome" or chrome_path() is not None:
+            try:
+                url = folder_picker.start(page, state.get("output_dir", ""))
+                result["url"] = url
+            except (OSError, ValueError, subprocess.SubprocessError):
+                result["message"] = "無法啟動資料夾選擇器，請在設定頁直接輸入完整路徑。"
         try:
-            opened = launch(page, args.browser)
+            opened = launch(url, args.browser)
         except (OSError, webbrowser.Error):
             opened = False
         result["launch"] = "requested" if opened else "manual"

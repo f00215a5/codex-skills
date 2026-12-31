@@ -16,6 +16,7 @@ import zlib
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import preferences
+import destination
 import branding
 import artwork
 import config_versions as versions
@@ -720,7 +721,7 @@ def audience_html(data, images, config, theme, mode="projection", size=125, *, o
                         f'<span class="samples" aria-hidden="true" style="--a:{catalog[key]["accent"]};--b:{catalog[key].get("signal",catalog[key]["ink"])};--c:{catalog[key]["paper"]}"></span>'
                         f'<span>{e(catalog[key]["label"])}</span></label>' for key in include)
         parts["SETTINGS"] = (ASSETS / "trial.html").read_text(encoding="utf-8").replace("<!--icons-->", marks).replace("<!--themes-->", chips)
-        parts["CONTROLS"] = ('<button id="customize" type="button" aria-haspopup="dialog">主題與圖示</button>'
+        parts["CONTROLS"] = ('<button id="customize" type="button" aria-haspopup="dialog">簡報設定</button>'
                              '<button id="preferences" type="button" aria-haspopup="dialog">'
                              '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/>'
                              '<circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg>播放設定</button>')
@@ -728,8 +729,8 @@ def audience_html(data, images, config, theme, mode="projection", size=125, *, o
                           '<option value="auto">依內容自動安排</option><option value="standard">每頁都用全寬</option>'
                           '</select></label><output id="actual"></output>'
                           '<button id="layout-help" aria-label="查看排版圖解" title="查看排版圖解" aria-haspopup="dialog">?</button></div>')
-        setup = versions.stamp(dict(first_run=playback["first_run"], themes=chosen or include, icon=icon),
-                               versions.PLAYBACK)
+        setup = versions.stamp(dict(first_run=playback["first_run"], themes=chosen or include, icon=icon,
+                                    **{key: playback[key] for key in destination.FIELDS}), versions.PLAYBACK)
         parts["STUDIO"] = ("const openSettings=" + json.dumps(open_settings) + ";\n" +
                            "const setup=" + json.dumps(setup).replace("<", "\\u003c") +
                            ";\nconst releasePattern=" + json.dumps(versions.RELEASE_PATTERN) + ";\n" +
@@ -744,7 +745,7 @@ def md(value):
     return re.sub(r"^(?:([#+-])|(\d+)([.)]))", lambda m: (m[2] or "") + "\\" + (m[1] or m[3]), plain)
 
 
-def audience_md(data, images):
+def audience_md(data, images, image_suffix=""):
     lines = ["# " + md(data["title"]), "", md(data["label"]) + (" · 虛構示例" if data["example"] else "")]
     for i, p in enumerate(data["slides"], 1):
         lines.extend(["", f'## {i}. {md(p["title"])}', "", md(p["lead"]), ""])
@@ -783,7 +784,7 @@ def audience_md(data, images):
             lines.append(row("---:" if j in p.get("numeric", []) else "---" for j in range(len(p["columns"]))))
             lines.extend(row(map(md, r)) for r in p["rows"])
         elif i in images:
-            lines.append(f'![{md(p["alt"])}](page-{i:02}.{image_extension(artwork.base_image(images[i]))})')
+            lines.append(f'![{md(p["alt"])}](page-{i:02}{image_suffix}.{image_extension(artwork.base_image(images[i]))})')
         else:
             for n, v in enumerate(p["steps"], 1):
                 lines.append(f'{n}. **{md(v["label"])}**　{md(v["detail"])}')
@@ -820,15 +821,19 @@ def rehearsal(data):
 PLAYBACK_SWITCHES = ("keep_selection", "keyboard", "progress")
 
 
-def load_playback(path, *, config=None):
+def load_playback(path, *, config=None, value=None):
     """Load portable display settings without opening a presentation or a user profile."""
-    value = preferences.read_json(path)
+    if value is None:
+        value = preferences.read_json(path)
     fields = {"version", "theme", "mode", "size", "layout_default", *PLAYBACK_SWITCHES}
-    version = versions.read_version(value, versions.PLAYBACK, "播放設定")
+    version = versions.read_version(value, versions.PLAYBACK, "播放設定", writer_since=3)
     if version >= 2:
         fields.update(("first_run","themes","icon"))
-    if version == versions.PLAYBACK:
+    if version >= 3:
         fields.add("plugin_version")
+    if version >= 4:
+        fields.update(destination.FIELDS)
+        destination.validate(value)
     require(set(value) == fields,
             "播放設定欄位不符，請使用空白試播匯出的 playback.json")
     require(isinstance(value["theme"], str) and preferences.THEME_ID.fullmatch(value["theme"]),
@@ -838,6 +843,8 @@ def load_playback(path, *, config=None):
     require(value["layout_default"] in ("auto", "standard"), "播放版面只接受 auto 或 standard")
     for key in PLAYBACK_SWITCHES:
         require(type(value[key]) is bool, f"{key} 需使用 true 或 false")
+    if version < 4:
+        value = {**value, **destination.DEFAULT}
     if version == 1:
         themes = list(style_config(config)["themes"])
         require(value["theme"] in themes, "舊播放設定的主題不在可用色票中，請提供對應的配色檔")
@@ -879,7 +886,9 @@ def main():
     ap.add_argument("input", type=Path, nargs="?")
     ap.add_argument("--template", action="store_true", help="只用內建佔位資料生成空白互動模板及播放設定")
     ap.add_argument("--playback", type=Path, help="套用試播匯出的 playback.json，不修改個人偏好")
-    ap.add_argument("--out", required=True, type=Path, help="請指定新的輸出目錄")
+    output = ap.add_mutually_exclusive_group()
+    output.add_argument("--out", type=Path, help="指定新的輸出目錄，若已存在就停止")
+    output.add_argument("--into", type=Path, help="只在本次使用指定資料夾，同名檔案自動編號")
     ap.add_argument("--format", choices=("html", "md"), default="html")
     display_arguments(ap)
     ap.add_argument("--audience-only", action="store_true")
@@ -897,6 +906,11 @@ def main():
         preset = None
         if args.template or args.playback:
             preset = load_playback(args.playback or ASSETS / "playback.json", config=args.config)
+        if not preset and not args.no_profile and (
+                args.format == "html" or not (args.out or args.into)):
+            preset = preferences.resolve(args.profile)
+        folder, policy = destination.resolve(preset or {}, out=args.out, into=args.into,
+                                             temporary=args.template or args.preview is not None)
         data = load(ASSETS / "template.json" if args.template else args.input)
         require(args.format=="html" or (args.themes is None and args.icon is None), "主題清單與圖示只用於 HTML")
         require(args.format == "html" or args.layout is None, "--layout 僅適用於 HTML")
@@ -906,9 +920,7 @@ def main():
             data = dict(data, slides=[pages[args.preview-1]], required_flows=[])
             print(f"單頁試排，原稿第 {args.preview} 頁。時間僅供試排。")
         images = check(data, ASSETS if args.template else args.input.resolve().parent, blank=args.template)
-        if not preset and args.format == "html" and not args.no_profile:
-            preset = preferences.resolve(args.profile)
-        if preset and "layout_default" in preset:
+        if args.format == "html" and preset and "layout_default" in preset:
             # Validate the original page contract first. A full-width trial may
             # temporarily suppress a valid diagonal page with clear_corner.
             data = dict(data, layout_default=preset["layout_default"])
@@ -951,15 +963,16 @@ def main():
                 characters, alerts = density(page)
                 print(f"第 {i} 頁最多約 {characters} 字", *alerts, sep="　")
         else:
-            require(not (args.theme or args.mode or args.size or args.profile), "Markdown 不套用 HTML 主題或操作偏好")
+            require(not (args.theme or args.mode or args.size), "Markdown 不套用 HTML 主題或播放選項")
             files["slides.md"] = audience_md(data, images)
             for i, image in images.items():
                 b = artwork.base_image(image)
                 files[f"page-{i:02}.{image_extension(b)}"] = b
-        args.out.mkdir(parents=True, exist_ok=False)
-        for name, body in files.items():
-            (args.out / name).write_bytes(body if isinstance(body, bytes) else body.encode("utf-8"))
+        paths = destination.save(folder, files, policy,
+                                 markdown=lambda suffix: audience_md(data, images, suffix))
         print(summary)
+        for path in paths:
+            print(path.absolute())
     except (ValueError, OSError, OverflowError) as exc:
         sys.exit(f"產製失敗，{exc}")
 

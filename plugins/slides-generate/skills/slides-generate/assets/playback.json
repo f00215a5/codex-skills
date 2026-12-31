@@ -1,7 +1,9 @@
 {
-  "version": 3,
-  "plugin_version": "0.4.0",
+  "version": 4,
+  "plugin_version": "0.4.1",
   "first_run": true,
+  "output_mode": "ask",
+  "output_dir": "",
   "themes": ["folio"],
   "icon": "arrow",
   "theme": "folio",

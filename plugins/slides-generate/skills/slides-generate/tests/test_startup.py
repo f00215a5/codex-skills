@@ -36,13 +36,16 @@ class Startup(TestCase):
 
     def test_first_use_opens_chrome_without_profile_writes(self):
         with mock.patch.object(startup, "chrome_path", return_value=Path("chrome.exe")), \
+             mock.patch.object(startup.folder_picker, "start", return_value="http://127.0.0.1:8888/abc/") as picker, \
              mock.patch.object(startup.subprocess, "Popen") as spawn, \
              mock.patch.object(startup.webbrowser, "open_new_tab") as system:
             spawn.return_value.poll.return_value = None
             result = self.start(prepare_only=False)
             self.assertEqual(result["reason"], "first")
             self.assertEqual(result["launch"], "requested")
-            self.assertEqual(spawn.call_args.args[0], ["chrome.exe","--new-tab",(self.out/"index.html").resolve().as_uri()])
+            picker.assert_called_once_with((self.out/"index.html").resolve(), "")
+            self.assertEqual(result["url"],"http://127.0.0.1:8888/abc/")
+            self.assertEqual(spawn.call_args.args[0], ["chrome.exe","--new-tab",result["url"]])
             system.assert_not_called()
         self.assertFalse(self.profile.exists())
         self.assertTrue(build.load_playback(self.out/"playback.json")["first_run"])
@@ -57,7 +60,7 @@ class Startup(TestCase):
         before = self.write(keyboard=False, icon="pages", progress=False, preview="always")
         notice = self.start()
         self.assertEqual(notice["action"],"ask")
-        self.assertEqual(set(notice["added"]), {"themes","layout_default","keep_selection"})
+        self.assertEqual(set(notice["added"]), {"themes","layout_default","keep_selection","output_mode"})
         self.assertEqual(set(notice["choices"]), {"open","defaults","later"})
         self.assertFalse(self.out.exists())
         self.assertTrue(self.start(decision="later", revision=notice["revision"])["deferred"])
@@ -76,35 +79,50 @@ class Startup(TestCase):
         self.assertNotIn("settings_revision",preset)
         self.assertNotIn("preview",preset)
         self.assertEqual(self.start(),notice)
-        self.assertEqual(self.start(decision="defaults",revision=notice["revision"])["acknowledged"],2)
+        self.assertEqual(self.start(decision="defaults",revision=notice["revision"])["acknowledged"],3)
         current = preferences.read_json(self.profile)
         self.assertNotIn("preview",current)
         self.assertNotIn("themes",current)
-        self.assertEqual(current["settings_revision"],2)
+        self.assertEqual(current["settings_revision"],3)
+        self.assertEqual(current["output_mode"],"ask")
         self.assertFalse(current["keyboard"])
-        self.assertEqual(self.start(),{"action":"continue"})
+        self.assertEqual(self.start()["action"],"continue")
 
     def test_future_new_option_after_ack_and_bugfix_without_options(self):
-        self.write(version=3,plugin_version="0.4.0-rc.1",settings_revision=2,first_run=False)
+        self.write(version=4,plugin_version="0.4.1-rc.1",settings_revision=3,first_run=False,
+                   output_mode="ask", output_dir="")
         self.assertEqual(self.start()["action"],"continue")
         with mock.patch.object(versions,"WRITER","0.4.1"):
             self.assertEqual(self.start()["action"],"continue")
-        with mock.patch.object(versions,"SETTINGS",3), \
-             mock.patch.dict(startup.ADDITIONS,{3:{"new_option":"新選項"}}):
+        with mock.patch.object(versions,"SETTINGS",4), \
+             mock.patch.dict(startup.ADDITIONS,{4:{"new_option":"新選項"}}):
             notice = self.start()
             self.assertEqual(notice["added"],{"new_option":"新選項"})
-            self.assertEqual(notice["revision"],3)
-            self.start(decision="defaults",revision=3)
+            self.assertEqual(notice["revision"],4)
+            self.start(decision="defaults",revision=4)
             self.assertEqual(self.start()["action"],"continue")
 
-    def test_known_settings_do_not_prompt_again(self):
-        self.write(version=2,plugin_version="0.4.0-rc.5", first_run=False)
-        self.assertEqual(self.start(),{"action":"continue"})
-        self.write(themes=["tea","folio"], icon="none", layout_default="auto",
-                   keyboard=False,progress=False,keep_selection=False)
-        self.assertEqual(self.start(),{"action":"continue"})
-        self.assertFalse(self.out.exists())
-        self.assertEqual(startup.plan(preferences.resolve(self.profile),True)["reason"],"edit")
+    def test_complete_legacy_profiles_prompt_for_output_only(self):
+        for old in (dict(version=2, plugin_version="0.4.0-rc.5"),
+                    dict(version=3, plugin_version="0.4.0", settings_revision=2),
+                    dict(themes=["tea","folio"], icon="none", layout_default="auto",
+                         keyboard=False, progress=False, keep_selection=False)):
+            with self.subTest(profile=old):
+                original = self.write(first_run=False, **old)
+                notice = self.start()
+                self.assertEqual(notice["action"],"ask")
+                self.assertEqual(set(notice["added"]), {"output_mode"})
+                self.assertIn("輸出資料夾", notice["question"])
+                self.assertEqual(self.start(decision="later", revision=3)["output"]["mode"], "ask")
+                self.assertEqual(self.start(),notice)
+                self.assertEqual(original, self.profile.read_bytes())
+                self.assertFalse(self.out.exists())
+                self.start(decision="defaults", revision=3)
+                result = self.start()
+                self.assertEqual(result["action"],"continue")
+                self.assertIn("資料夾", result["output"]["question"])
+                self.assertEqual(preferences.resolve(self.profile)["size"], 150)
+                self.assertEqual(startup.plan(preferences.resolve(self.profile),True)["reason"],"edit")
 
     def test_marketplace_command_reopens_with_switches_and_no_private_metadata(self):
         before = self.write(first_run=False, themes=["tea","folio"], icon="spark", keyboard=False,
@@ -142,7 +160,7 @@ class Startup(TestCase):
             self.start(decision="defaults",revision=2)
         self.assertFalse(self.profile.exists())
         before = self.write()
-        for revision in (None,1,3):
+        for revision in (None,1,2,4):
             with self.assertRaises(ValueError):
                 self.start(decision="defaults",revision=revision)
         self.assertEqual(before,self.profile.read_bytes())
@@ -159,6 +177,16 @@ class Startup(TestCase):
                 self.start(edit=True)
             self.assertEqual(self.profile.read_bytes(),before)
             self.assertFalse(self.out.exists())
+
+    def test_picker_start_failure_opens_static_editor(self):
+        with mock.patch.object(startup,"chrome_path",return_value=Path("chrome.exe")), \
+             mock.patch.object(startup.folder_picker, "start", side_effect=OSError()), \
+             mock.patch.object(startup,"launch",return_value=True) as launch:
+            result=self.start(prepare_only=False)
+        launch.assert_called_once_with((self.out/"index.html").resolve().as_uri(),"chrome")
+        self.assertNotIn("url",result)
+        self.assertIn("完整路徑",result["message"])
+        self.assertFalse(self.profile.exists())
 
     def test_missing_chrome_does_not_fall_back_to_other_browser(self):
         with mock.patch.object(startup,"chrome_path",return_value=None), \
@@ -198,7 +226,7 @@ class Startup(TestCase):
         self.write()
         self.start(edit=True)
         preferences.save(self.out/"playback.json",self.profile,replace=True,playback=True)
-        self.assertEqual(self.start(),{"action":"continue"})
+        self.assertEqual(self.start()["action"],"continue")
         self.assertEqual(preferences.resolve(self.profile)["settings_revision"],versions.SETTINGS)
         self.assertEqual(versions.SETTINGS,max(startup.ADDITIONS))
         self.assertEqual(set(startup.ADDITIONS[2]), set(preferences.SETUP_FIELDS)-{"first_run"})

@@ -1,6 +1,6 @@
 """管理 slides-generate 的本機偏好設定。
 
-個人偏好可記錄首次啟動、可用主題、左上圖示、模式和閱讀倍率。
+個人偏好可記錄首次啟動、可用主題、左上圖示、模式、閱讀倍率和輸出資料夾。
 讀取舊偏好時轉成目前格式，略過已停用的 preview。查詢和單次產製不寫檔。
 
 命令列：
@@ -27,6 +27,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import config_versions as versions
+import destination
 
 PathLike = Union[str, os.PathLike]
 
@@ -40,6 +41,7 @@ THEME_ID = re.compile(r"[a-z][a-z0-9-]*\Z")
 DEFAULT_PREFERENCES: Dict[str, Any] = versions.stamp({
     "settings_revision": versions.SETTINGS,
     "first_run": True,
+    **destination.DEFAULT,
     "theme": "folio",
     "mode": "projection",
     "size": 125,
@@ -118,6 +120,12 @@ def _validate(value: Any, *, source: str = "設定") -> Dict[str, Any]:
         revision = value.get("settings_revision")
         if type(revision) is not int or not 1 <= revision <= versions.SETTINGS:
             raise ValueError(f"{source}的 settings_revision 不支援，請檢查設定或更新外掛")
+    if version >= 4:
+        expected.update(destination.FIELDS)
+        if revision >= 3 or actual.intersection(destination.FIELDS):
+            destination.validate(value)
+    elif version == 3 and revision > 2:
+        raise ValueError(f"{source}的 settings_revision 與格式不符")
     missing = [field for field in PROFILE_FIELDS if field not in actual]
     extra = sorted(actual - expected)
     if missing or extra:
@@ -156,14 +164,17 @@ def _validate(value: Any, *, source: str = "設定") -> Dict[str, Any]:
         from branding import validate_icon
         validate_icon(value["icon"])
     result = {key: value[key] for key in (*PROFILE_FIELDS[1:], *SETUP_FIELDS) if key in value}
-    if version < versions.PROFILE:
+    if version < 3:
         # v1 was used for both 0.3 and extended trials. v2 already knew
         # the 0.4 choices, even if optional fields were intentionally omitted.
         complete = all(k in value for k in SETUP_FIELDS if k != "first_run")
         result["settings_revision"] = 2 if version >= 2 or complete else 1
         return versions.stamp(result, versions.PROFILE)
-    return dict(version=version, plugin_version=value["plugin_version"],
-                settings_revision=value["settings_revision"], **result)
+    result["settings_revision"] = revision
+    if version == 3:
+        # Keep the last acknowledged revision. Defaults must not hide an upgrade.
+        return versions.stamp(result, versions.PROFILE)
+    return dict(value)
 
 
 def _load_profile(path: Path) -> Dict[str, Any]:
@@ -199,7 +210,8 @@ def acknowledge(profile, state):
     path = _profile_path(profile)
     if state["first_run"] or not path.is_file() or _load_profile(path) != state:
         raise ValueError("設定已變更，請重新檢查可用選項。")
-    updated = versions.stamp(dict(state, settings_revision=versions.SETTINGS), versions.PROFILE)
+    updated = versions.stamp({**destination.DEFAULT, **state, "settings_revision": versions.SETTINGS},
+                             versions.PROFILE)
     _validate(updated)
     _atomic_write(path, updated, replace=True)
 
@@ -290,10 +302,17 @@ def save(
     source_path = Path(source).expanduser()
     if playback:
         from build import load_playback
-        source_data = load_playback(source_path)
+        original = read_json(source_path)
+        source_data = load_playback(source_path, value=original)
         if source_data["first_run"]:
             raise ValueError("請先套用設定並重新匯出，再儲存為個人偏好")
-        settings = _validate(versions.stamp(dict(source_data, settings_revision=versions.SETTINGS),
+        # Old exports never contained an output choice. Preserve it if already
+        # saved, otherwise prompt at the next launch.
+        if original["version"] < 4:
+            for key in destination.FIELDS:
+                source_data.pop(key)
+        revision = 3 if "output_mode" in source_data else 2
+        settings = _validate(versions.stamp(dict(source_data, settings_revision=revision),
                                             versions.PROFILE), source="播放設定")
     else:
         source_data = _validate(read_json(source_path), source="來源設定")
@@ -308,11 +327,10 @@ def save(
         if not replace:
             raise FileExistsError("設定檔已存在，預設不覆寫；如確定要變更，請加上 --replace")
 
-        for key in SETUP_FIELDS:
+        for key in (*SETUP_FIELDS, *destination.FIELDS):
             if key in prior:
                 settings.setdefault(key, prior[key])
-        if not playback:
-            settings["settings_revision"] = max(prior["settings_revision"], settings["settings_revision"])
+        settings["settings_revision"] = max(prior["settings_revision"], settings["settings_revision"])
         _validate(settings)
 
     settings.setdefault("first_run", False)

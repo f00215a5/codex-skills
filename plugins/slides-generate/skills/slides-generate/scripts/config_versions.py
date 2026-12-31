@@ -3,11 +3,11 @@ import json
 from pathlib import Path
 import re
 
-PLAYBACK = 3
-PROFILE = 3
+PLAYBACK = 4
+PROFILE = 4
 STYLE = 1
 # Bump only when there are new user choices. Never infer this from WRITER.
-SETTINGS = 2
+SETTINGS = 3
 RELEASE_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 
 

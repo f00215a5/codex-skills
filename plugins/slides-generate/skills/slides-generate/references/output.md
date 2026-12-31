@@ -66,15 +66,27 @@
 - **PowerPoint** 先確認當次可用且符合環境規範的簡報製作與匯出工具。交接逐頁標題、重點、圖表資料、已處理的截圖、主題、口述稿與操作提示。把互動分支攤成對照表或分頁，保留全部結果。標題、文字和表格優先用可編輯物件，逐頁將口述與操作提示放進講者備忘稿，另附彩排稿。確認備忘稿、可編輯性、投影、換行、溢出與成品取得方式。若只能提供下載入口或無法寫入備忘稿，說明實際狀態，另外保留可用的逐頁稿。內建程式不會產生 PPTX。
 - **指定模板、其他格式或互動** 按[協作規則](skills.md)選擇可用的製作工具。仍須由本入口核對資料與所有分支。重用既有模板前先檢查可編輯區和品牌規範。
 
+## 輸出位置
+
+這項設定只用於正式成品。設定頁、空白試播、單頁試排和內部查核放在另外的工作目錄。先核對當次指定位置，再看使用者指定的播放設定，最後採用個人偏好。未設定時採「每次詢問」。採用外來播放檔前，若內含使用者未指定或未確認的本機路徑，先核對可否寫入。使用其他簡報工具時也依同一規則安排成品。
+
+| 選擇 | 交付方式 |
+| --- | --- |
+| 每次詢問 `ask` | 若本次沒有指定位置，以 `output.question` 詢問一次。收到位置後傳 `--into <資料夾>`。一次交付的所有檔案共用這個位置。 |
+| 固定輸出 `fixed` | 不傳目錄參數。直接存入指定資料夾，缺少時建立。任一同名檔已存在，整組加相同編號，例如 `index-2.html` 和 `speaker-2.md`，Markdown 圖片連結也同步更新。 |
+| 每次建立新資料夾 `new_folder` | 不傳目錄參數。正式產製時在指定上層建立 `簡報-年月日-時分秒`，同秒重名再加編號。一次建立一個子資料夾，放入整組成品。 |
+
+當次指定位置時使用 `--into`，直接存入該處並保留舊檔。`--out` 限全新的目錄，已存在就停止。兩者都只對本次生效。先確認資料夾可用，無法使用就詢問另一個位置，不自行改用其他目錄。回覆時以工具列出的實際檔名提供連結。
+
 ## 內建製作方式
 
-以安裝後的 Skill 目錄為基準使用以下相對路徑。找可用的 Python 3.9 以上版本，僅需標準函式庫。從 [example.json](../assets/example.json) 複製到任務工作目錄後再改內容。範例只演示版面，禁止當成專案事實。使用新的輸出目錄，以免覆蓋舊版本。
+以安裝後的 Skill 目錄為基準使用以下相對路徑。找可用的 Python 3.9 以上版本，僅需標準函式庫。從 [example.json](../assets/example.json) 複製到任務工作目錄後再改內容。範例只演示版面，禁止當成專案事實。正式輸出依上表決定是否傳入位置。
 
 ```text
 python -X utf8 scripts/build.py assets/example.json --out <工作目錄>/試播
-python -X utf8 scripts/build.py <工作目錄>/deck.json --out <工作目錄>/簡報 --config <工作目錄>/style.json
-python -X utf8 scripts/build.py <工作目錄>/deck.json --out <工作目錄>/深色 --theme night --audience-only
-python -X utf8 scripts/build.py <工作目錄>/deck.json --out <工作目錄>/文字 --format md
+python -X utf8 scripts/build.py <工作目錄>/deck.json --config <工作目錄>/style.json
+python -X utf8 scripts/build.py <工作目錄>/deck.json --into <本次指定資料夾> --theme night --audience-only
+python -X utf8 scripts/build.py <工作目錄>/deck.json --format md
 ```
 
 預設輸出 `index.html` 或 `slides.md`，另有 `speaker.md`。使用 `--audience-only` 時省略講稿檔。不要把內部備註放進任何會顯示的欄位、HTML 註解或講者稿。不同受眾的檔案請分開提供。
