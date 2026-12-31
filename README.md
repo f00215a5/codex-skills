@@ -4,15 +4,17 @@ Codex 市集提供 7 個外掛，Claude 市集提供其中 2 個。先從下表�
 
 ## 選擇哪一個 Plugin
 
+✅ 可安裝　❌ 未提供
+
 | 外掛與使用說明 | 用途與交付內容 | Codex | Claude |
 | --- | --- | :---: | :---: |
-| [互動簡報與講稿](docs/plugins/slides-generate.md)<br>`slides-generate` | 從程式碼或系統畫面整理操作流程，製作可離線播放的互動式 HTML 簡報，並附逐頁講稿。 | 可安裝 | 可安裝 |
-| [UI 操作說明書（輕量版）](docs/plugins/ui-ops-manual-lite.md)<br>`ui-ops-manual-lite` | 用實際截圖、紅框編號、操作步驟和欄位說明製作 DOCX 手冊，核對圖文與文件結構。無需 Word 或 LibreOffice。 | 可安裝 | 可安裝 |
-| [UI 操作說明書（完整版）](docs/plugins/ui-ops-manual.md)<br>`ui-ops-manual` | **包含輕量版的手冊製作、內容與結構檢查**，再逐頁檢查字型、換行、表格與圖文分頁。 | 可安裝 | 未提供 |
-| [Word Render](docs/plugins/word-render.md)<br>`word-render` | 用 Word 或 LibreOffice 逐頁預覽現有 DOCX，找出文字截斷、表格超出頁邊或圖說跨頁的位置。 | 可安裝 | 未提供 |
-| [UI Diagrams](docs/plugins/ui-diagrams.md)<br>`ui-diagrams` | 搭配 draw.io 製作流程圖、泳道圖或狀態圖，說明操作分支與角色分工，保留可編輯的圖檔和 PNG。 | 可安裝 | 未提供 |
-| [Mantis Excel 更新](docs/plugins/mantis-excel-update.md)<br>`mantis-excel-update` | 按問題單號比對 Mantis CSV 與 Excel，新增或更新問題單、統計各類狀態，保留人工備註、公式和格式。 | 可安裝 | 未提供 |
-| [Derick's Skill Maintenance](docs/plugins/derick-skill-maintenance.md)<br>`derick-skill-maintenance` | 整理個人技能的分工、排除重複執行，或在分享外掛前檢查 ZIP 內容與市集相容性。 | 可安裝 | 未提供 |
+| [互動簡報與講稿](docs/plugins/slides-generate.md)<br>`slides-generate` | 從程式碼或系統畫面整理操作流程，製作可離線播放的互動式 HTML 簡報，並附逐頁講稿。 | ✅ | ✅ |
+| [UI 操作說明書（輕量版）](docs/plugins/ui-ops-manual-lite.md)<br>`ui-ops-manual-lite` | 用實際截圖、紅框編號、操作步驟和欄位說明製作 DOCX 手冊，核對圖文與文件結構。無需 Word 或 LibreOffice。 | ✅ | ✅ |
+| [UI 操作說明書（完整版）](docs/plugins/ui-ops-manual.md)<br>`ui-ops-manual` | **包含輕量版的手冊製作、內容與結構檢查**，再逐頁檢查字型、換行、表格與圖文分頁。 | ✅ | ❌ |
+| [Word Render](docs/plugins/word-render.md)<br>`word-render` | 用 Word 或 LibreOffice 逐頁預覽現有 DOCX，找出文字截斷、表格超出頁邊或圖說跨頁的位置。 | ✅ | ❌ |
+| [UI Diagrams](docs/plugins/ui-diagrams.md)<br>`ui-diagrams` | 搭配 draw.io 製作流程圖、泳道圖或狀態圖，說明操作分支與角色分工，保留可編輯的圖檔和 PNG。 | ✅ | ❌ |
+| [Mantis Excel 更新](docs/plugins/mantis-excel-update.md)<br>`mantis-excel-update` | 按問題單號比對 Mantis CSV 與 Excel，新增或更新問題單、統計各類狀態，保留人工備註、公式和格式。 | ✅ | ❌ |
+| [Derick's Skill Maintenance](docs/plugins/derick-skill-maintenance.md)<br>`derick-skill-maintenance` | 整理個人技能的分工、排除重複執行，或在分享外掛前檢查 ZIP 內容與市集相容性。 | ✅ | ❌ |
 
 表中的 Claude 包含 Claude Code，以及可加入自訂市集的網頁版、桌面版與 Cowork。簡報和手冊需要能執行 Python 及建立檔案。雲端環境若無法存取本機專案或內網，請提供可分享的檔案和畫面。
 
